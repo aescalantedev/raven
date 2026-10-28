@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+@theme {
+  --color-raven-bg: #0A0A0D;
+  --color-raven-surface: #17171E;
+  --color-raven-elevated: #20202A;
+  --color-raven-border: #292932;
+  --color-raven-accent: #9B83F5;
+  --color-raven-gold: #D9B37A;
+  --color-raven-text: #EAEAF0;
+  --color-raven-muted: #A0A0B3;
+  --color-raven-success: #4ADE80;
+  --color-raven-warning: #F5AE60;
+  --color-raven-error: #F87171;
+
+  --font-sans: "Inter Variable", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    border-color: var(--color-raven-border);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--color-raven-bg);
+    color: var(--color-raven-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    user-select: none;
+  }
+}
+
+/* Subtle custom scrollbar for internal panel lists */
+.raven-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.raven-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.raven-scroll::-webkit-scrollbar-thumb {
+  background: var(--color-raven-border);
+  border-radius: 9999px;
+}
+
+.raven-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--color-raven-muted);
+}
