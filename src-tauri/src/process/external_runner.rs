@@ -74,11 +74,19 @@ impl AdbServiceError {
     }
 }
 
-/// Captured output of a completed external process.
+/// Captured output of a completed external process (string decoded).
 #[derive(Debug, Clone)]
 pub struct ProcessOutput {
     pub exit_code: Option<i32>,
     pub stdout: String,
+    pub stderr: String,
+}
+
+/// Captured raw binary output of an external process (e.g. for screenshot stream).
+#[derive(Debug, Clone)]
+pub struct ProcessOutputBytes {
+    pub exit_code: Option<i32>,
+    pub stdout: Vec<u8>,
     pub stderr: String,
 }
 
@@ -266,6 +274,74 @@ pub async fn run_adb_command(
             Ok(ProcessOutput {
                 exit_code: output.status.code(),
                 stdout,
+                stderr,
+            })
+        }
+    }
+}
+
+/// Executes ADB safely with separate arguments and returns raw bytes without UTF-8 lossy conversion.
+pub async fn run_adb_command_bytes(
+    adb_binary: &Path,
+    args: &[&str],
+    timeout_ms: u64,
+) -> Result<ProcessOutputBytes, AdbServiceError> {
+    for arg in args {
+        if arg.contains('\0') {
+            return Err(AdbServiceError::new(
+                AdbErrorCode::ExecutionFailed,
+                "Se rechazó un argumento inválido para ADB.",
+                None,
+            ));
+        }
+    }
+
+    let mut command = Command::new(adb_binary);
+    command.args(args).kill_on_drop(true);
+
+    if let Some(parent_dir) = adb_binary.parent() {
+        if parent_dir.is_dir() {
+            command.current_dir(parent_dir);
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let timeout_duration = Duration::from_millis(timeout_ms);
+    let output_result = tokio::time::timeout(timeout_duration, command.output()).await;
+
+    match output_result {
+        Err(_) => Err(AdbServiceError::new(
+            AdbErrorCode::CommandTimeout,
+            "Tiempo de espera agotado al ejecutar operación ADB.",
+            Some(format!(
+                "El comando superó el límite de {} ms.",
+                timeout_ms
+            )),
+        )),
+        Ok(Err(io_err)) => {
+            if io_err.kind() == std::io::ErrorKind::NotFound {
+                Err(AdbServiceError::new(
+                    AdbErrorCode::AdbNotFound,
+                    "No se pudo encontrar el motor interno de ADB.",
+                    Some(io_err.to_string()),
+                ))
+            } else {
+                Err(AdbServiceError::new(
+                    AdbErrorCode::ExecutionFailed,
+                    "Error del sistema al iniciar el proceso ADB.",
+                    Some(io_err.to_string()),
+                ))
+            }
+        }
+        Ok(Ok(output)) => {
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            Ok(ProcessOutputBytes {
+                exit_code: output.status.code(),
+                stdout: output.stdout,
                 stderr,
             })
         }

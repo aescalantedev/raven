@@ -11,7 +11,6 @@ import {
 } from "../../features/scrcpy/data/scrcpy.mock";
 import { RecentActivityPanel } from "../../features/system/components/RecentActivityPanel";
 import { SystemResourcesPanel } from "../../features/system/components/SystemResourcesPanel";
-import { MOCK_RECENT_ACTIVITY } from "../../features/system/data/system.mock";
 import type { NavigationModuleId } from "../../types/navigation.types";
 
 interface DashboardHomeViewProps {
@@ -77,11 +76,12 @@ export function DashboardHomeView({
           onOpenAppsManager={() => onSelectModule("apps")}
         />
         <SystemResourcesPanel
+          selectedSerial={selectedListItem?.serial ?? null}
           batteryLevel={deviceDetails?.batteryLevel ?? null}
           isCharging={deviceDetails?.isCharging ?? null}
           isDeviceAuthorized={Boolean(selectedListItem?.isAuthorized)}
         />
-        <RecentActivityPanel entries={MOCK_RECENT_ACTIVITY} />
+        <RecentActivityPanel />
       </div>
     </div>
   );

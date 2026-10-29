@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use crate::camera::session_manager::CameraSessionManager;
 use crate::files::service::FileTransferCancelHandle;
 use crate::process::external_runner::{BinaryResolutionStrategy, ProcessSubsystemSummary};
 use crate::scrcpy::session_manager::ScrcpySessionManager;
@@ -58,6 +59,7 @@ impl RuntimeRegistry {
 pub struct AppState {
     pub registry: Mutex<RuntimeRegistry>,
     pub scrcpy_manager: ScrcpySessionManager,
+    pub camera_manager: CameraSessionManager,
     pub file_transfer_cancel: FileTransferCancelHandle,
 }
 
@@ -84,6 +86,7 @@ impl AppState {
         Self {
             registry: Mutex::new(registry),
             scrcpy_manager: ScrcpySessionManager::new(),
+            camera_manager: CameraSessionManager::new(),
             file_transfer_cancel: FileTransferCancelHandle::default(),
         }
     }

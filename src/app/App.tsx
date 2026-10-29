@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
 import { AppsManagerView } from "../features/apps/components/AppsManagerView";
+import { CameraView } from "../features/camera/components/CameraView";
+import { CapturesGalleryView } from "../features/captures/components/CapturesGalleryView";
 import { DeviceAndAdbConfigView } from "../features/device/components/DeviceAndAdbConfigView";
 import { useAdbDevices } from "../features/device/hooks/useAdbDevices";
 import { FileExplorerView } from "../features/files/components/FileExplorerView";
 import { ScreenControlPanel } from "../features/scrcpy/components/ScreenControlPanel";
+import { AdbTerminalView } from "../features/terminal/components/AdbTerminalView";
+import { DeviceToolsView } from "../features/tools/components/DeviceToolsView";
 import {
   HARDWARE_CONTROL_BUTTONS,
   MOCK_SCREEN_MIRROR_CONFIG,
@@ -78,6 +82,16 @@ export function App() {
       );
     }
 
+    if (activeModuleId === "captures") {
+      return (
+        <CapturesGalleryView
+          selectedSerial={adbState.selectedListItem?.serial ?? null}
+          deviceLabel={deviceLabel}
+          isDeviceAuthorized={Boolean(adbState.selectedListItem?.isAuthorized)}
+        />
+      );
+    }
+
     if (activeModuleId === "screen") {
       return (
         <div className="h-full w-full min-h-0 min-w-0 flex flex-col">
@@ -91,6 +105,38 @@ export function App() {
             expandedMode
           />
         </div>
+      );
+    }
+
+    if (activeModuleId === "camera") {
+      return (
+        <CameraView
+          selectedSerial={adbState.selectedListItem?.serial ?? null}
+          deviceLabel={deviceLabel}
+          isDeviceAuthorized={Boolean(adbState.selectedListItem?.isAuthorized)}
+          onOpenGallery={() => setActiveModuleId("captures")}
+        />
+      );
+    }
+
+    if (activeModuleId === "terminal") {
+      return (
+        <AdbTerminalView
+          selectedSerial={adbState.selectedListItem?.serial ?? null}
+          deviceLabel={deviceLabel}
+          isDeviceAuthorized={Boolean(adbState.selectedListItem?.isAuthorized)}
+        />
+      );
+    }
+
+    if (activeModuleId === "tools") {
+      return (
+        <DeviceToolsView
+          selectedSerial={adbState.selectedListItem?.serial ?? null}
+          deviceLabel={deviceLabel}
+          isDeviceAuthorized={Boolean(adbState.selectedListItem?.isAuthorized)}
+          onNavigateToFiles={() => setActiveModuleId("files")}
+        />
       );
     }
 

@@ -1,5 +1,11 @@
+pub mod activity_commands;
 pub mod apps_commands;
+pub mod camera_commands;
+pub mod captures_commands;
 pub mod device_commands;
+pub mod diagnostics_commands;
 pub mod files_commands;
 pub mod scrcpy_commands;
 pub mod system_commands;
+pub mod terminal_commands;
+pub mod tools_commands;

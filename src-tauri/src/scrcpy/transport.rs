@@ -208,4 +208,84 @@ impl ScrcpyTransport {
             control_stream,
         })
     }
+
+    /// Connects a single Video Socket for streams where `control=false` (e.g. camera stream).
+    pub async fn connect_video_only_stream(
+        local_port: u16,
+    ) -> Result<(String, u32, TcpStream), AdbServiceError> {
+        let addr = format!("127.0.0.1:{local_port}");
+        let deadline = Instant::now() + Duration::from_millis(TUNNEL_CONNECT_TIMEOUT_MS);
+
+        let mut video_stream = loop {
+            if Instant::now() >= deadline {
+                return Err(AdbServiceError::new(
+                    AdbErrorCode::CommandTimeout,
+                    "Tiempo de espera agotado al conectar con scrcpy-server para la cámara.",
+                    Some("El servidor en Android no respondió al túnel TCP de cámara dentro del tiempo límite.".to_string()),
+                ));
+            }
+
+            match TcpStream::connect(&addr).await {
+                Ok(mut stream) => {
+                    let _ = stream.set_nodelay(true);
+                    match tokio::time::timeout(
+                        Duration::from_millis(450),
+                        read_dummy_byte(&mut stream),
+                    )
+                    .await
+                    {
+                        Ok(Ok(())) => break stream,
+                        _ => {
+                            tokio::time::sleep(Duration::from_millis(TUNNEL_RETRY_INTERVAL_MS)).await;
+                        }
+                    }
+                }
+                Err(_) => {
+                    tokio::time::sleep(Duration::from_millis(TUNNEL_RETRY_INTERVAL_MS)).await;
+                }
+            }
+        };
+
+        let device_name = tokio::time::timeout(
+            Duration::from_millis(3_500),
+            read_device_meta(&mut video_stream),
+        )
+        .await
+        .map_err(|_| {
+            AdbServiceError::new(
+                AdbErrorCode::CommandTimeout,
+                "Tiempo de espera agotado al leer metadatos de cámara.",
+                None,
+            )
+        })?
+        .map_err(|e| {
+            AdbServiceError::new(
+                AdbErrorCode::ConnectionFailed,
+                "Error de protocolo al leer datos del dispositivo de cámara.",
+                Some(e.to_string()),
+            )
+        })?;
+
+        let codec_id = tokio::time::timeout(
+            Duration::from_millis(3_500),
+            read_video_codec_header(&mut video_stream),
+        )
+        .await
+        .map_err(|_| {
+            AdbServiceError::new(
+                AdbErrorCode::CommandTimeout,
+                "Tiempo de espera agotado al leer códec de cámara.",
+                None,
+            )
+        })?
+        .map_err(|e| {
+            AdbServiceError::new(
+                AdbErrorCode::ConnectionFailed,
+                "Error de protocolo al validar el códec de vídeo de cámara.",
+                Some(e.to_string()),
+            )
+        })?;
+
+        Ok((device_name, codec_id, video_stream))
+    }
 }

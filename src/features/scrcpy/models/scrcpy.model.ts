@@ -1,4 +1,8 @@
-export type ResolutionPreset = "1080 x 2400" | "720 x 1600" | "1440 x 3200";
+export type ResolutionPreset =
+  | "Nativa (100% Original)"
+  | "1440 x 3200 (QHD+)"
+  | "1080 x 2400 (FHD+)"
+  | "720 x 1600 (HD)";
 export type StreamQualityPreset = "Calidad: Alta" | "Calidad: Media" | "Calidad: Baja";
 
 export interface ScreenMirrorConfig {

@@ -1,21 +1,39 @@
+pub mod activity;
 pub mod apps;
+pub mod camera;
+pub mod captures;
 pub mod commands;
+pub mod diagnostics;
 pub mod files;
 pub mod process;
 pub mod scrcpy;
 pub mod services;
 pub mod state;
+pub mod terminal;
+pub mod tools;
 
+use commands::activity_commands::{
+    clear_activity_logs, export_activity_logs, get_recent_activity_logs,
+};
 use commands::apps_commands::{
     get_device_package_details, get_device_package_icon, install_device_apk,
     launch_device_package, list_device_packages, pick_apk_file, set_device_package_enabled,
     uninstall_device_package,
+};
+use commands::camera_commands::{
+    get_camera_session_status, list_device_cameras, start_camera_recording, start_camera_session,
+    stop_camera_recording, stop_camera_session, take_camera_photo,
+};
+use commands::captures_commands::{
+    delete_media_capture, get_screen_recording_status, list_media_captures, open_media_capture,
+    reveal_media_capture, start_screen_recording, stop_screen_recording, take_device_screenshot,
 };
 use commands::device_commands::{
     connect_wireless_device, execute_adb_system_action, get_adb_device_details,
     get_adb_environment_status, list_adb_devices, pair_wireless_device, poll_qr_pairing_session,
     select_adb_device, send_adb_keyevent, set_adb_custom_path,
 };
+use commands::diagnostics_commands::get_device_diagnostics;
 use commands::files_commands::{
     cancel_file_transfer, create_android_directory, delete_android_entry,
     get_android_path_metadata, list_android_directory, list_local_directory, pick_upload_file,
@@ -25,6 +43,11 @@ use commands::scrcpy_commands::{
     get_scrcpy_session_status, send_scrcpy_control, start_scrcpy_session, stop_scrcpy_session,
 };
 use commands::system_commands::get_backend_health;
+use commands::terminal_commands::execute_terminal_command;
+use commands::tools_commands::{
+    clean_device_junk_files, get_device_logcat, open_device_settings, optimize_device_memory,
+    reboot_device_mode, scan_device_media_rescue, toggle_device_screen_lock,
+};
 use process::external_runner::{adb_exe_filename, BinaryResolutionStrategy};
 use state::app_state::AppState;
 use tauri::Manager;
@@ -125,7 +148,34 @@ pub fn run() {
             list_local_directory,
             pick_upload_file,
             transfer_device_file,
-            cancel_file_transfer
+            cancel_file_transfer,
+            take_device_screenshot,
+            start_screen_recording,
+            stop_screen_recording,
+            get_screen_recording_status,
+            list_media_captures,
+            delete_media_capture,
+            open_media_capture,
+            reveal_media_capture,
+            get_device_diagnostics,
+            get_recent_activity_logs,
+            clear_activity_logs,
+            export_activity_logs,
+            execute_terminal_command,
+            open_device_settings,
+            reboot_device_mode,
+            toggle_device_screen_lock,
+            get_device_logcat,
+            optimize_device_memory,
+            scan_device_media_rescue,
+            clean_device_junk_files,
+            list_device_cameras,
+            start_camera_session,
+            stop_camera_session,
+            get_camera_session_status,
+            take_camera_photo,
+            start_camera_recording,
+            stop_camera_recording
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

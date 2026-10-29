@@ -44,7 +44,7 @@ export const NAVIGATION_MODULES: NavigationModuleItem[] = [
   {
     id: "tools",
     label: "Herramientas",
-    description: "Utilidades avanzadas de sistema, reinicio y depuración.",
+    description: "Mantenimiento, optimización y rescate de datos de Android.",
   },
   {
     id: "settings",

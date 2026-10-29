@@ -156,6 +156,100 @@ impl ScrcpyServerManager {
         ]
     }
 
+    /// Builds command-line arguments to launch `scrcpy-server` in camera streaming mode (`video_source=camera`).
+    pub fn build_camera_server_shell_args(
+        serial: &str,
+        scid_hex: &str,
+        camera_id: &str,
+        camera_facing: Option<&str>,
+        max_size: u16,
+        fps: u8,
+        bit_rate: u32,
+    ) -> Vec<String> {
+        let classpath_env = format!("CLASSPATH={SCRCPY_DEVICE_SERVER_PATH}");
+        let scid_arg = format!("scid={scid_hex}");
+        let max_size_arg = format!("max_size={max_size}");
+        let bit_rate_arg = format!("video_bit_rate={bit_rate}");
+        let max_fps_arg = format!("max_fps={fps}");
+        let camera_id_arg = format!("camera_id={camera_id}");
+
+        let mut args = vec![
+            "-s".to_string(),
+            serial.to_string(),
+            "shell".to_string(),
+            classpath_env,
+            "app_process".to_string(),
+            "/".to_string(),
+            SCRCPY_MAIN_CLASS.to_string(),
+            SCRCPY_SERVER_VERSION.to_string(),
+            scid_arg,
+            "log_level=info".to_string(),
+            "video=true".to_string(),
+            "video_source=camera".to_string(),
+            camera_id_arg,
+            "audio=false".to_string(),
+            "control=false".to_string(),
+            "video_codec=h264".to_string(),
+            max_size_arg,
+            bit_rate_arg,
+            max_fps_arg,
+            "tunnel_forward=true".to_string(),
+            "send_device_meta=true".to_string(),
+            "send_stream_meta=true".to_string(),
+            "send_frame_meta=true".to_string(),
+            "send_dummy_byte=true".to_string(),
+            "cleanup=true".to_string(),
+        ];
+
+        if let Some(facing) = camera_facing {
+            let trimmed = facing.trim();
+            if !trimmed.is_empty() {
+                args.push(format!("camera_facing={trimmed}"));
+            }
+        }
+
+        args
+    }
+
+    /// Spawns the `scrcpy-server` process in camera mode via `adb shell app_process`.
+    pub fn spawn_camera_server_process(
+        adb_binary: &Path,
+        serial: &str,
+        scid_hex: &str,
+        camera_id: &str,
+        camera_facing: Option<&str>,
+        max_size: u16,
+        fps: u8,
+        bit_rate: u32,
+    ) -> Result<Child, AdbServiceError> {
+        let shell_args = Self::build_camera_server_shell_args(
+            serial,
+            scid_hex,
+            camera_id,
+            camera_facing,
+            max_size,
+            fps,
+            bit_rate,
+        );
+
+        let mut cmd = Command::new(adb_binary);
+        cmd.args(&shell_args);
+        cmd.stdin(Stdio::null());
+        cmd.stdout(Stdio::piped());
+        cmd.stderr(Stdio::piped());
+
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(CREATE_NO_WINDOW);
+
+        cmd.spawn().map_err(|e| {
+            AdbServiceError::new(
+                AdbErrorCode::ExecutionFailed,
+                "No se pudo iniciar el proceso scrcpy-server para cámara en Android.",
+                Some(e.to_string()),
+            )
+        })
+    }
+
     /// Spawns the `scrcpy-server` process on Android via `adb shell app_process` and returns the managed `Child`.
     pub fn spawn_server_process(
         adb_binary: &Path,

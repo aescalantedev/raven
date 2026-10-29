@@ -1,7 +1,7 @@
 import type { HardwareControlButton, ScreenMirrorConfig } from "../models/scrcpy.model";
 
 export const MOCK_SCREEN_MIRROR_CONFIG: ScreenMirrorConfig = {
-  resolution: "1080 x 2400",
+  resolution: "Nativa (100% Original)",
   quality: "Calidad: Alta",
   isLive: true,
   clockTime: "10:42",

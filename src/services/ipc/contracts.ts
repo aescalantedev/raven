@@ -364,7 +364,34 @@ export type RegisteredIpcCommand =
   | "list_local_directory"
   | "pick_upload_file"
   | "transfer_device_file"
-  | "cancel_file_transfer";
+  | "cancel_file_transfer"
+  | "take_device_screenshot"
+  | "start_screen_recording"
+  | "stop_screen_recording"
+  | "get_screen_recording_status"
+  | "list_media_captures"
+  | "delete_media_capture"
+  | "open_media_capture"
+  | "reveal_media_capture"
+  | "get_device_diagnostics"
+  | "get_recent_activity_logs"
+  | "clear_activity_logs"
+  | "export_activity_logs"
+  | "execute_terminal_command"
+  | "open_device_settings"
+  | "reboot_device_mode"
+  | "toggle_device_screen_lock"
+  | "get_device_logcat"
+  | "optimize_device_memory"
+  | "scan_device_media_rescue"
+  | "clean_device_junk_files"
+  | "list_device_cameras"
+  | "start_camera_session"
+  | "stop_camera_session"
+  | "get_camera_session_status"
+  | "take_camera_photo"
+  | "start_camera_recording"
+  | "stop_camera_recording";
 
 export interface IpcError {
   command: RegisteredIpcCommand;
@@ -376,3 +403,214 @@ export interface IpcError {
 export type IpcResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: IpcError };
+
+// ============================================================================
+// Phase 5: Media Captures, Recordings, Diagnostics & Activity Logging
+// ============================================================================
+
+export type MediaCaptureKind =
+  | "screenshot"
+  | "screen_recording"
+  | "photo"
+  | "camera_recording";
+
+export interface MediaCaptureItem {
+  id: string;
+  kind: MediaCaptureKind;
+  fileName: string;
+  filePath: string;
+  previewDataUrl?: string | null;
+  createdAt: string;
+  createdAtEpochMs: number;
+  width?: number | null;
+  height?: number | null;
+  sizeBytes: number;
+  durationSeconds?: number | null;
+  deviceSerial?: string | null;
+  deviceModel?: string | null;
+}
+
+export interface RecordingStatus {
+  isRecording: boolean;
+  startTimeEpochMs?: number | null;
+  elapsedSeconds: number;
+  outputFileName?: string | null;
+  deviceSerial?: string | null;
+  errorMessage?: string | null;
+}
+
+export interface StartRecordingOptions {
+  bitRateBps?: number;
+  timeLimitSeconds?: number;
+  maxWidth?: number;
+  maxHeight?: number;
+}
+
+export interface BatteryDiagnostics {
+  level: number;
+  scale: number;
+  status: string;
+  isCharging: boolean;
+  health: string;
+  present: boolean;
+  temperatureCelsius?: number | null;
+  voltageMv?: number | null;
+  technology: string;
+  powerSource: string;
+}
+
+export interface MemoryDiagnostics {
+  ramTotalKb: number;
+  ramFreeKb: number;
+  ramAvailableKb: number;
+  ramUsedKb: number;
+  ramPercentUsed: number;
+  swapTotalKb: number;
+  swapFreeKb: number;
+}
+
+export interface StorageDiagnostics {
+  dataTotalBytes: number;
+  dataUsedBytes: number;
+  dataAvailableBytes: number;
+  dataPercentUsed: number;
+}
+
+export interface DisplayDiagnostics {
+  physicalWidth: number;
+  physicalHeight: number;
+  physicalDensityDpi: number;
+  overrideDensityDpi?: number | null;
+}
+
+export interface SystemDiagnosticsSnapshot {
+  serial: string;
+  deviceLabel?: string | null;
+  battery?: BatteryDiagnostics | null;
+  memory?: MemoryDiagnostics | null;
+  storage?: StorageDiagnostics | null;
+  display?: DisplayDiagnostics | null;
+  uptimeSeconds?: number | null;
+  uptimeFormatted?: string | null;
+  cpuLoadAverages: number[];
+  socPlatform?: string | null;
+  cpuAbi?: string | null;
+  androidVersion?: string | null;
+  sdkInt?: number | null;
+  checkedAtEpochMs: number;
+}
+
+export interface ActivityLogEntry {
+  id: string;
+  kind: string;
+  title: string;
+  detail: string;
+  timestamp: string;
+  timestampEpochMs: number;
+  deviceSerial?: string | null;
+  status: string;
+  exitCode?: number | null;
+  durationMs?: number | null;
+}
+
+// ============================================================================
+// Phase 6: Controlled ADB Terminal & Advanced Device Tools
+// ============================================================================
+
+export interface TerminalExecutionResult {
+  command: string;
+  sanitizedArgs: string[];
+  stdout: string;
+  stderr: string;
+  exitCode: number | null;
+  durationMs: number;
+  timestamp: string;
+  deviceSerial: string;
+  isError: boolean;
+  warning?: string | null;
+}
+
+export type DeviceRebootMode = "normal" | "recovery" | "bootloader";
+
+export type SettingsTarget =
+  | "general"
+  | "developer"
+  | "display"
+  | "apps"
+  | "battery"
+  | "wifi";
+
+export interface ToolActionResult {
+  success: boolean;
+  action: string;
+  message: string;
+}
+
+export interface LogcatDumpResult {
+  serial: string;
+  lineCount: number;
+  lines: string[];
+  timestamp: string;
+}
+
+export interface MediaRescueScanResult {
+  photoCount: number;
+  videoCount: number;
+  totalCount: number;
+  directoriesScanned: string[];
+  durationMs: number;
+}
+
+export interface JunkCleanResult {
+  cleanedItems: number;
+  message: string;
+  durationMs: number;
+}
+
+// ============================================================================
+// Phase 7: Android Camera Streaming, Photography & Recording Contracts
+// ============================================================================
+
+export interface CameraDeviceInfo {
+  id: string;
+  facing: string;
+  maxResolution: string;
+  width: number;
+  height: number;
+  fpsList: number[];
+  zoomRange: string | null;
+  label: string;
+}
+
+export interface CameraSessionConfig {
+  cameraId: string;
+  cameraFacing?: string | null;
+  maxSize: number;
+  fps: number;
+  bitRate: number;
+  highSpeed: boolean;
+}
+
+export type CameraSessionState =
+  | "idle"
+  | "starting"
+  | "connecting"
+  | "streaming"
+  | "stopping"
+  | "error";
+
+export interface CameraSessionSnapshot {
+  sessionId: string | null;
+  deviceSerial: string | null;
+  deviceName: string | null;
+  cameraId: string;
+  cameraFacing: string;
+  state: CameraSessionState;
+  width: number;
+  height: number;
+  fps: number;
+  isRecording: boolean;
+  recordingElapsedSeconds: number;
+  errorMessage: string | null;
+  updatedAtEpochMs: number;
+}

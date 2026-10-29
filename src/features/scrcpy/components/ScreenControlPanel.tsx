@@ -1,18 +1,27 @@
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
+  Battery,
   Bell,
+  Camera,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Code,
+  Download,
+  FileText,
   Folder,
   Home,
   Image as ImageIcon,
+  Layers,
   Loader2,
+  Lock,
   Maximize2,
   Menu,
   MessageSquare,
+  Monitor,
   Music,
   Paintbrush,
   Phone,
@@ -20,13 +29,17 @@ import {
   Power,
   RefreshCw,
   RotateCcw,
+  Search,
+  Settings,
   Shield,
+  Sliders,
   Square,
   Trash2,
   Tv,
   Volume1,
   Volume2,
   Wifi,
+  X,
 } from "lucide-react";
 import type {
   KeyboardEvent as ReactKeyboardEvent,
@@ -40,13 +53,20 @@ import { BrandAppIcon } from "../../../core/components/BrandAppIcon";
 import { PanelCard } from "../../../core/components/PanelCard";
 import { StatusBadge } from "../../../core/components/StatusBadge";
 import type {
+  DeviceRebootMode,
+  DisplayDiagnostics,
+  LogcatDumpResult,
   ScrcpySessionConfig,
   ScrcpySessionSnapshot,
   ScrcpySessionState,
   ScrcpyVideoFramePacket,
+  SettingsTarget,
 } from "../../../services/ipc/contracts";
+import { capturesIpcService } from "../../../services/ipc/capturesIpc.service";
 import { deviceService } from "../../../services/ipc/deviceService";
+import { diagnosticsIpcService } from "../../../services/ipc/diagnosticsIpc.service";
 import { scrcpyIpcService } from "../../../services/ipc/scrcpyIpc.service";
+import { toolsIpcService } from "../../../services/ipc/toolsIpc.service";
 import type {
   HardwareControlActionId,
   HardwareControlButton,
@@ -69,9 +89,10 @@ interface ScreenControlPanelProps {
 }
 
 const RESOLUTIONS: ResolutionPreset[] = [
-  "1080 x 2400",
-  "720 x 1600",
-  "1440 x 3200",
+  "Nativa (100% Original)",
+  "1440 x 3200 (QHD+)",
+  "1080 x 2400 (FHD+)",
+  "720 x 1600 (HD)",
 ];
 const QUALITIES: StreamQualityPreset[] = [
   "Calidad: Alta",
@@ -84,18 +105,20 @@ function buildSessionConfig(
   quality: StreamQualityPreset,
 ): ScrcpySessionConfig {
   const maxSize =
-    resolution === "720 x 1600"
-      ? 1280
-      : resolution === "1440 x 3200"
-        ? 1920
-        : 1440;
+    resolution === "Nativa (100% Original)"
+      ? 0
+      : resolution === "1440 x 3200 (QHD+)"
+        ? 2772
+        : resolution === "1080 x 2400 (FHD+)"
+          ? 1440
+          : 1280;
 
   const videoBitRate =
     quality === "Calidad: Baja"
-      ? 4_000_000
+      ? 6_000_000
       : quality === "Calidad: Media"
-        ? 8_000_000
-        : 12_000_000;
+        ? 12_000_000
+        : 20_000_000;
 
   return {
     maxSize,
@@ -141,9 +164,11 @@ export function ScreenControlPanel({
     width: number;
     height: number;
   }>({
-    width: 1080,
-    height: 2400,
+    width: 1280,
+    height: 2772,
   });
+  const [deviceDisplayMetrics, setDeviceDisplayMetrics] =
+    useState<DisplayDiagnostics | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fpsCount, setFpsCount] = useState<number>(0);
   const [hasFirstFrame, setHasFirstFrame] = useState<boolean>(false);
@@ -151,6 +176,128 @@ export function ScreenControlPanel({
     useState<HardwareControlActionId | null>(null);
   const [isHardwareCollapsed, setIsHardwareCollapsed] =
     useState<boolean>(false);
+  const [isTakingScreenshot, setIsTakingScreenshot] = useState<boolean>(false);
+  const [screenshotSuccess, setScreenshotSuccess] = useState<boolean>(false);
+
+  // View mode state (optimal bezel vs full borderless space-filling)
+  const [borderlessMode, setBorderlessMode] = useState<boolean>(false);
+
+  // Quick Tools & Menus
+  const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState<boolean>(false);
+  const [isPowerMenuOpen, setIsPowerMenuOpen] = useState<boolean>(false);
+  const [isLogcatOpen, setIsLogcatOpen] = useState<boolean>(false);
+  const [pendingReboot, setPendingReboot] = useState<DeviceRebootMode | null>(null);
+  const [isRebooting, setIsRebooting] = useState<boolean>(false);
+  const [quickFeedback, setQuickFeedback] = useState<string | null>(null);
+
+  // Logcat modal state
+  const [logcatResult, setLogcatResult] = useState<LogcatDumpResult | null>(null);
+  const [isLogcatLoading, setIsLogcatLoading] = useState<boolean>(false);
+  const [logcatSearch, setLogcatSearch] = useState<string>("");
+  const [logcatLines, setLogcatLines] = useState<number>(250);
+
+  const showQuickFeedback = (msg: string) => {
+    setQuickFeedback(msg);
+    setTimeout(() => setQuickFeedback(null), 3000);
+  };
+
+  useEffect(() => {
+    let isCancelled = false;
+    async function fetchDisplayMetrics() {
+      if (!selectedSerial || !isDeviceAuthorized) {
+        setDeviceDisplayMetrics(null);
+        return;
+      }
+      try {
+        const res = await diagnosticsIpcService.getDeviceDiagnostics(selectedSerial);
+        if (!isCancelled && res.ok && res.data.display) {
+          const disp = res.data.display;
+          setDeviceDisplayMetrics(disp);
+          if (sessionState === "idle" && disp.physicalWidth > 0 && disp.physicalHeight > 0) {
+            setVideoDimensions({
+              width: disp.physicalWidth,
+              height: disp.physicalHeight,
+            });
+          }
+        }
+      } catch {
+        // Ignored
+      }
+    }
+    void fetchDisplayMetrics();
+    return () => {
+      isCancelled = true;
+    };
+  }, [selectedSerial, isDeviceAuthorized, sessionState]);
+
+  const handleOpenSetting = async (target: SettingsTarget) => {
+    setIsSettingsMenuOpen(false);
+    if (!selectedSerial) return;
+    const res = await toolsIpcService.openSettings(target, selectedSerial);
+    if (res.ok) {
+      showQuickFeedback(res.data.message);
+    }
+  };
+
+  const handleToggleScreenLock = async () => {
+    setIsPowerMenuOpen(false);
+    if (!selectedSerial) return;
+    const res = await toolsIpcService.toggleScreenLock(selectedSerial);
+    if (res.ok) {
+      showQuickFeedback(res.data.message);
+    }
+  };
+
+  const handleConfirmReboot = async () => {
+    if (!pendingReboot || !selectedSerial) return;
+    setIsRebooting(true);
+    try {
+      const res = await toolsIpcService.rebootDevice(pendingReboot, selectedSerial);
+      if (res.ok) {
+        showQuickFeedback(res.data.message);
+      }
+    } finally {
+      setIsRebooting(false);
+      setPendingReboot(null);
+    }
+  };
+
+  const handleFetchLogcat = async () => {
+    if (!selectedSerial) return;
+    setIsLogcatLoading(true);
+    try {
+      const res = await toolsIpcService.getLogcat(logcatLines, selectedSerial);
+      if (res.ok) {
+        setLogcatResult(res.data);
+      }
+    } finally {
+      setIsLogcatLoading(false);
+    }
+  };
+
+  const handleDownloadLogcat = () => {
+    if (!logcatResult) return;
+    const blob = new Blob([logcatResult.lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `logcat_${selectedSerial || "device"}_${Date.now()}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleQuickScreenshot = async () => {
+    if (!selectedSerial || !isDeviceAuthorized || isTakingScreenshot) return;
+    setIsTakingScreenshot(true);
+    const res = await capturesIpcService.takeScreenshot(selectedSerial);
+    setIsTakingScreenshot(false);
+    if (res.ok) {
+      setScreenshotSuccess(true);
+      setTimeout(() => setScreenshotSuccess(false), 2000);
+    }
+  };
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewportContainerRef = useRef<HTMLDivElement | null>(null);
@@ -699,9 +846,200 @@ export function ScreenControlPanel({
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
+
+          <div className="h-4 w-[1px] bg-raven-border/80 mx-1" />
+
+          {/* Settings Menu Quick Button */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setIsSettingsMenuOpen((prev) => !prev);
+                setIsPowerMenuOpen(false);
+              }}
+              disabled={!canUseAdbControls}
+              title="Abrir ajustes del sistema en el dispositivo"
+              className="h-7 px-2 rounded-md bg-raven-elevated border border-raven-border hover:border-raven-accent/50 disabled:opacity-40 flex items-center gap-1.5 text-[11px] text-raven-muted hover:text-raven-text transition-colors"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span>Ajustes</span>
+              <ChevronDown className="w-2.5 h-2.5" />
+            </button>
+
+            {isSettingsMenuOpen && (
+              <div className="absolute left-0 top-8 z-50 w-52 rounded-xl bg-[#17171E] border border-raven-border p-1.5 shadow-2xl space-y-1 text-xs">
+                <div className="px-2 py-1 text-[10px] uppercase font-semibold tracking-wider text-raven-muted border-b border-raven-border/60">
+                  Lanzar en dispositivo
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleOpenSetting("developer")}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-raven-elevated text-raven-text flex items-center gap-2 transition-colors"
+                >
+                  <Code className="w-3.5 h-3.5 text-raven-accent" />
+                  <span>Opciones de Desarrollador</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleOpenSetting("general")}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-raven-elevated text-raven-text flex items-center gap-2 transition-colors"
+                >
+                  <Settings className="w-3.5 h-3.5 text-raven-accent" />
+                  <span>Ajustes Generales</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleOpenSetting("display")}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-raven-elevated text-raven-text flex items-center gap-2 transition-colors"
+                >
+                  <Monitor className="w-3.5 h-3.5 text-raven-accent" />
+                  <span>Pantalla y Brillo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleOpenSetting("apps")}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-raven-elevated text-raven-text flex items-center gap-2 transition-colors"
+                >
+                  <Layers className="w-3.5 h-3.5 text-raven-accent" />
+                  <span>Lista de Aplicaciones</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleOpenSetting("battery")}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-raven-elevated text-raven-text flex items-center gap-2 transition-colors"
+                >
+                  <Battery className="w-3.5 h-3.5 text-raven-accent" />
+                  <span>Uso de Batería</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleOpenSetting("wifi")}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-raven-elevated text-raven-text flex items-center gap-2 transition-colors"
+                >
+                  <Wifi className="w-3.5 h-3.5 text-raven-accent" />
+                  <span>Ajustes de Wi-Fi</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Power Menu Quick Button */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setIsPowerMenuOpen((prev) => !prev);
+                setIsSettingsMenuOpen(false);
+              }}
+              disabled={!canUseAdbControls}
+              title="Control de energía y reinicio"
+              className="h-7 px-2 rounded-md bg-raven-elevated border border-raven-border hover:border-raven-accent/50 disabled:opacity-40 flex items-center gap-1.5 text-[11px] text-raven-muted hover:text-raven-text transition-colors"
+            >
+              <Power className="w-3.5 h-3.5" />
+              <span>Energía</span>
+              <ChevronDown className="w-2.5 h-2.5" />
+            </button>
+
+            {isPowerMenuOpen && (
+              <div className="absolute left-0 top-8 z-50 w-52 rounded-xl bg-[#17171E] border border-raven-border p-1.5 shadow-2xl space-y-1 text-xs">
+                <div className="px-2 py-1 text-[10px] uppercase font-semibold tracking-wider text-raven-muted border-b border-raven-border/60">
+                  Energía del terminal
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleScreenLock()}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-raven-elevated text-raven-text flex items-center gap-2 transition-colors"
+                >
+                  <Lock className="w-3.5 h-3.5 text-raven-accent" />
+                  <span>Bloquear / Desbloquear</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsPowerMenuOpen(false);
+                    setPendingReboot("normal");
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-raven-elevated text-raven-text flex items-center gap-2 transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-[#D9B37A]" />
+                  <span>Reinicio Normal</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsPowerMenuOpen(false);
+                    setPendingReboot("recovery");
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-raven-elevated text-raven-text flex items-center gap-2 transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-[#F5AE60]" />
+                  <span>Reinicio en Recovery</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsPowerMenuOpen(false);
+                    setPendingReboot("bootloader");
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-raven-elevated text-raven-text flex items-center gap-2 transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-[#F87171]" />
+                  <span>Reinicio en Bootloader</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Quick Logcat Modal Launcher */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsLogcatOpen(true);
+              void handleFetchLogcat();
+            }}
+            disabled={!canUseAdbControls}
+            title="Abrir inspector de registros Logcat"
+            className="h-7 px-2 rounded-md bg-raven-elevated border border-raven-border hover:border-raven-accent/50 disabled:opacity-40 flex items-center gap-1.5 text-[11px] text-raven-muted hover:text-raven-text transition-colors"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Logcat</span>
+          </button>
+
+          {/* Borderless View Mode Toggle */}
+          <button
+            type="button"
+            onClick={() => setBorderlessMode((prev) => !prev)}
+            title={borderlessMode ? "Mostrar con marco de smartphone" : "Maximizar área de pantalla (sin marcos)"}
+            className={`h-7 px-2 rounded-md border flex items-center gap-1.5 text-[11px] font-medium transition-colors ${
+              borderlessMode
+                ? "bg-raven-accent/20 border-raven-accent text-raven-accent"
+                : "bg-raven-elevated border-raven-border text-raven-muted hover:text-raven-text"
+            }`}
+          >
+            <Sliders className="w-3.5 h-3.5" />
+            <span>{borderlessMode ? "Sin marcos" : "Chasis"}</span>
+          </button>
+
+          {quickFeedback && (
+            <span className="text-[11px] text-raven-accent bg-raven-accent/15 px-2.5 py-0.5 rounded-md border border-raven-accent/30 font-medium">
+              {quickFeedback}
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
+          {sessionState === "streaming" && hasFirstFrame ? (
+            <span className="text-[10.5px] font-mono text-raven-success bg-raven-success/10 px-2 py-0.5 rounded border border-raven-success/20">
+              {videoDimensions.width} x {videoDimensions.height} px
+            </span>
+          ) : deviceDisplayMetrics ? (
+            <span
+              title="Panel nativo del terminal detectado vía ADB"
+              className="text-[10.5px] font-mono text-raven-accent bg-raven-accent/10 px-2 py-0.5 rounded border border-raven-accent/20 hidden sm:inline-block"
+            >
+              Panel: {deviceDisplayMetrics.physicalWidth} x {deviceDisplayMetrics.physicalHeight}
+            </span>
+          ) : null}
           <div className="relative">
             <select
               aria-label="Resolución de transmisión"
@@ -781,20 +1119,22 @@ export function ScreenControlPanel({
       >
         {/* Smartphone chassis */}
         <div
-          style={
-            sessionState === "streaming" && hasFirstFrame
-              ? {
-                  aspectRatio: `${videoDimensions.width} / ${videoDimensions.height}`,
-                }
-              : undefined
-          }
-          className={`relative ${
-            isLandscape && sessionState === "streaming"
-              ? "w-full max-w-[680px]"
-              : expandedMode
-                ? "h-full max-h-[760px] aspect-[9/19.2]"
-                : "h-full max-h-[540px] aspect-[9/19.2]"
-          } rounded-[26px] bg-[#07080F] border-[3px] border-[#2C2D3A] shadow-[0_14px_40px_rgba(0,0,0,0.75)] overflow-hidden flex flex-col justify-between select-none`}
+          style={{
+            aspectRatio: `${videoDimensions.width} / ${videoDimensions.height}`,
+          }}
+          className={`relative transition-all duration-300 ${
+            borderlessMode
+              ? isLandscape
+                ? "w-full max-w-[1440px] h-full max-h-full rounded-xl border border-raven-border"
+                : expandedMode
+                  ? "h-full max-h-full rounded-xl border border-raven-border"
+                  : "h-full max-h-[580px] rounded-xl border border-raven-border"
+              : isLandscape
+                ? "w-full max-w-[1440px] h-full max-h-full rounded-[28px] border-[3px] border-[#2C2D3A]"
+                : expandedMode
+                  ? "h-full max-h-full rounded-[28px] border-[3px] border-[#2C2D3A]"
+                  : "h-full max-h-[560px] rounded-[28px] border-[3px] border-[#2C2D3A]"
+          } bg-[#07080F] shadow-[0_14px_40px_rgba(0,0,0,0.75)] overflow-hidden flex flex-col justify-between select-none`}
         >
           {/* Live H.264 WebCodecs Canvas (visible when streaming) */}
           <canvas
@@ -1063,6 +1403,29 @@ export function ScreenControlPanel({
               );
             })}
 
+          {!isHardwareCollapsed && (
+            <button
+              type="button"
+              onClick={() => void handleQuickScreenshot()}
+              disabled={!canUseAdbControls || isTakingScreenshot}
+              title="Capturar pantalla actual en alta resolución"
+              className={`w-[68px] py-2 px-1.5 rounded-lg border flex flex-col items-center justify-center gap-1 transition-all group cursor-pointer active:scale-95 disabled:opacity-40 disabled:pointer-events-none ${
+                screenshotSuccess
+                  ? "bg-raven-success/20 border-raven-success text-raven-success"
+                  : "bg-raven-elevated/90 hover:bg-raven-elevated border-raven-border hover:border-raven-accent/50"
+              }`}
+            >
+              {isTakingScreenshot ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-raven-accent" />
+              ) : (
+                <Camera className="w-3.5 h-3.5 text-raven-text/90 group-hover:text-raven-accent" />
+              )}
+              <span className="text-[10px] font-medium leading-none text-raven-muted group-hover:text-raven-text">
+                {screenshotSuccess ? "Guardada" : "Captura"}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setIsHardwareCollapsed((prev) => !prev)}
@@ -1111,6 +1474,191 @@ export function ScreenControlPanel({
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
       </div>
+
+      {/* Modal: Confirm Reboot */}
+      {pendingReboot && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-raven-panel border border-raven-border rounded-xl p-5 shadow-2xl flex flex-col gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-raven-warning/15 border border-raven-warning/30 flex items-center justify-center text-raven-warning shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-raven-text">
+                  Confirmar reinicio del dispositivo
+                </h3>
+                <p className="text-xs text-raven-muted">
+                  Modo: <span className="font-mono text-raven-accent uppercase">{pendingReboot}</span>
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-raven-text/80 leading-relaxed">
+              El dispositivo se desconectará temporalmente de ADB y la sesión de pantalla se cerrará durante el reinicio. ¿Deseas proceder?
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-raven-border">
+              <button
+                type="button"
+                onClick={() => setPendingReboot(null)}
+                disabled={isRebooting}
+                className="px-3.5 py-1.5 rounded-lg border border-raven-border bg-raven-elevated text-xs font-medium text-raven-text hover:bg-raven-border transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmReboot()}
+                disabled={isRebooting}
+                className="px-4 py-1.5 rounded-lg bg-raven-warning/20 border border-raven-warning/40 text-xs font-semibold text-raven-warning hover:bg-raven-warning/30 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {isRebooting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Reiniciando...</span>
+                  </>
+                ) : (
+                  <>
+                    <Power className="w-3.5 h-3.5" />
+                    <span>Reiniciar ahora</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Logcat Inspector */}
+      {isLogcatOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-4xl max-h-[85vh] bg-raven-panel border border-raven-border rounded-xl flex flex-col overflow-hidden shadow-2xl">
+            {/* Logcat Header */}
+            <div className="px-5 py-3.5 border-b border-raven-border flex items-center justify-between gap-3 bg-raven-surface shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-raven-accent/15 border border-raven-accent/30 flex items-center justify-center text-raven-accent">
+                  <FileText className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-raven-text">
+                    Inspector Logcat
+                  </h3>
+                  <p className="text-[11px] text-raven-muted font-mono">
+                    {selectedSerial ?? "Sin dispositivo"} &middot; {logcatResult?.lineCount ?? 0} lineas capturadas
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <select
+                  value={logcatLines}
+                  onChange={(e) => setLogcatLines(Number(e.target.value))}
+                  className="px-2.5 py-1 text-xs bg-raven-elevated border border-raven-border rounded-md text-raven-text focus:outline-hidden focus:border-raven-accent cursor-pointer"
+                >
+                  <option value={100}>100 lineas</option>
+                  <option value={250}>250 lineas</option>
+                  <option value={500}>500 lineas</option>
+                  <option value={1000}>1000 lineas</option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => void handleFetchLogcat()}
+                  disabled={isLogcatLoading}
+                  title="Actualizar logcat"
+                  className="px-2.5 py-1 rounded-md bg-raven-elevated hover:bg-raven-border border border-raven-border text-xs text-raven-text flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLogcatLoading ? "animate-spin" : ""}`} />
+                  <span>Refrescar</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadLogcat}
+                  disabled={!logcatResult}
+                  title="Descargar archivo de texto"
+                  className="px-2.5 py-1 rounded-md bg-raven-elevated hover:bg-raven-border border border-raven-border text-xs text-raven-text flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Exportar</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsLogcatOpen(false)}
+                  className="p-1 rounded-md hover:bg-raven-elevated text-raven-muted hover:text-raven-text transition-colors cursor-pointer ml-1"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Filter Bar */}
+            <div className="px-5 py-2.5 bg-raven-bg border-b border-raven-border flex items-center gap-3 shrink-0">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-raven-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={logcatSearch}
+                  onChange={(e) => setLogcatSearch(e.target.value)}
+                  placeholder="Filtrar por texto, tag (ej. AndroidRuntime), PID..."
+                  className="w-full bg-raven-panel border border-raven-border rounded-md pl-8 pr-3 py-1 text-xs text-raven-text placeholder:text-raven-muted focus:outline-hidden focus:border-raven-accent font-mono"
+                />
+              </div>
+              {logcatSearch && (
+                <button
+                  type="button"
+                  onClick={() => setLogcatSearch("")}
+                  className="text-xs text-raven-muted hover:text-raven-text cursor-pointer"
+                >
+                  Limpiar
+                </button>
+              )}
+            </div>
+
+            {/* Log Content Area */}
+            <div className="flex-1 overflow-auto p-4 bg-raven-bg font-mono text-[11px] leading-relaxed text-raven-text/90 select-text">
+              {isLogcatLoading ? (
+                <div className="h-48 flex items-center justify-center gap-2 text-raven-muted">
+                  <Loader2 className="w-5 h-5 animate-spin text-raven-accent" />
+                  <span>Cargando buffer de logcat desde el dispositivo...</span>
+                </div>
+              ) : !logcatResult ? (
+                <div className="h-48 flex flex-col items-center justify-center text-raven-muted">
+                  <FileText className="w-8 h-8 opacity-40 mb-2" />
+                  <span>No hay logs cargados. Presiona Refrescar para leer el buffer.</span>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-0.5">
+                  {logcatResult.lines
+                    .filter((line: string) => !logcatSearch || line.toLowerCase().includes(logcatSearch.toLowerCase()))
+                    .map((line: string, idx: number) => {
+                      const isError = line.includes(" E ") || line.includes("FATAL") || line.includes("Error");
+                      const isWarn = line.includes(" W ");
+                      const isInfo = line.includes(" I ");
+                      return (
+                        <div
+                          key={idx}
+                          className={`px-1.5 py-0.5 rounded-xs transition-colors hover:bg-raven-surface ${
+                            isError
+                              ? "text-raven-error bg-raven-error/5"
+                              : isWarn
+                              ? "text-raven-warning bg-raven-warning/5"
+                              : isInfo
+                              ? "text-sky-300"
+                              : "text-raven-text/80"
+                          }`}
+                        >
+                          {line}
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </PanelCard>
   );
 }
