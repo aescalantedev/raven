@@ -99,3 +99,103 @@ pub async fn send_scrcpy_control(
 ) -> Result<(), AdbServiceError> {
     state.scrcpy_manager.send_viewer_input(input).await
 }
+
+/// Opens or focuses the floating Picture-in-Picture window for the active device screen.
+#[tauri::command]
+pub async fn open_pip_window(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    serial: Option<String>,
+    is_landscape: Option<bool>,
+) -> Result<(), AdbServiceError> {
+    use tauri::{Emitter, Manager};
+
+    let snap = state.scrcpy_manager.get_snapshot();
+    let detected_landscape = if let Some(flag) = is_landscape {
+        flag
+    } else {
+        snap.width > 0 && snap.height > 0 && snap.width > snap.height
+    };
+
+    let (win_w, win_h) = if detected_landscape {
+        (680.0, 360.0)
+    } else {
+        (360.0, 780.0)
+    };
+
+    if let Some(window) = app.get_webview_window("pip") {
+        let _ = window.set_size(tauri::LogicalSize::new(win_w, win_h));
+        let _ = window.show();
+        let _ = window.set_focus();
+        let _ = window.set_always_on_top(true);
+        let _ = app.emit("pip-window-opened", ());
+        return Ok(());
+    }
+
+    let orientation_query = if detected_landscape {
+        "orientation=landscape"
+    } else {
+        "orientation=portrait"
+    };
+
+    let query_param = match serial.as_deref() {
+        Some(s) if !s.trim().is_empty() => format!("/?pip=true&serial={s}&{orientation_query}"),
+        _ => format!("/?pip=true&{orientation_query}"),
+    };
+
+    let window = tauri::WebviewWindowBuilder::new(
+        &app,
+        "pip",
+        tauri::WebviewUrl::App(query_param.into()),
+    )
+    .title("Raven - Pantalla Flotante (PiP)")
+    .inner_size(win_w, win_h)
+    .min_inner_size(240.0, 180.0)
+    .resizable(true)
+    .always_on_top(true)
+    .decorations(true)
+    .build()
+    .map_err(|err| {
+        AdbServiceError::new(
+            AdbErrorCode::ExecutionFailed,
+            format!("No se pudo inicializar la ventana PiP: {err}"),
+            None,
+        )
+    })?;
+
+    // Hook on_window_event so that whenever the PiP window is destroyed (via UI, OS X, Alt+F4),
+    // we stop the scrcpy session cleanly and notify the main window to resume.
+    let app_clone = app.clone();
+    let scrcpy_manager = state.scrcpy_manager.clone();
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::Destroyed = event {
+            let manager = scrcpy_manager.clone();
+            let app_handle = app_clone.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = manager.stop_session().await;
+                let _ = app_handle.emit("pip-window-closed", ());
+            });
+        }
+    });
+
+    let _ = app.emit("pip-window-opened", ());
+    Ok(())
+}
+
+/// Closes the floating Picture-in-Picture window if open.
+#[tauri::command]
+pub async fn close_pip_window(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), AdbServiceError> {
+    use tauri::{Emitter, Manager};
+
+    let _ = state.scrcpy_manager.stop_session().await;
+
+    if let Some(window) = app.get_webview_window("pip") {
+        let _ = window.close();
+    }
+
+    let _ = app.emit("pip-window-closed", ());
+    Ok(())
+}

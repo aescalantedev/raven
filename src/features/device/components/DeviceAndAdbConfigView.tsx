@@ -64,6 +64,11 @@ export function DeviceAndAdbConfigView({ adbState }: DeviceAndAdbConfigViewProps
     "Escanea este código QR desde Opciones de desarrollador -> Depuración inalámbrica.",
   );
 
+  // Quick connection state after pairing
+  const [pairedDeviceIp, setPairedDeviceIp] = useState<string | null>(null);
+  const [quickPort, setQuickPort] = useState<string>("");
+  const [isConnectingQuick, setIsConnectingQuick] = useState<boolean>(false);
+
   // Manual 6-digit pairing state
   const [pairEndpoint, setPairEndpoint] = useState("");
   const [pairingCode, setPairingCode] = useState("");
@@ -84,6 +89,8 @@ export function DeviceAndAdbConfigView({ adbState }: DeviceAndAdbConfigViewProps
   const handleRegenerateQr = useCallback(() => {
     setQrSession(generateQrSession());
     setQrStatus("waiting");
+    setPairedDeviceIp(null);
+    setQuickPort("");
     setQrMessage(
       "Escanea este código QR desde Opciones de desarrollador -> Depuración inalámbrica.",
     );
@@ -118,6 +125,12 @@ export function DeviceAndAdbConfigView({ adbState }: DeviceAndAdbConfigViewProps
           } else if (res.data.state === "paired_only") {
             setQrStatus("paired_only");
             setQrMessage(res.data.message);
+            const rawEndpoint = res.data.pairedEndpoint || res.data.message || "";
+            const match = rawEndpoint.match(/(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})/);
+            if (match) {
+              setPairedDeviceIp(match[1]);
+              setConnectEndpoint(`${match[1]}:`);
+            }
             void refreshNow();
           }
         }
@@ -146,6 +159,13 @@ export function DeviceAndAdbConfigView({ adbState }: DeviceAndAdbConfigViewProps
         setPairingCode("");
         if (res.data.connectedEndpoint) {
           setConnectEndpoint(res.data.connectedEndpoint);
+        } else if (res.data.pairedEndpoint || pairEndpoint) {
+          const raw = res.data.pairedEndpoint || pairEndpoint;
+          const match = raw.match(/(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})/);
+          if (match) {
+            setPairedDeviceIp(match[1]);
+            setConnectEndpoint(`${match[1]}:`);
+          }
         }
         await refreshNow();
       } else {
@@ -157,6 +177,33 @@ export function DeviceAndAdbConfigView({ adbState }: DeviceAndAdbConfigViewProps
       }
     } finally {
       setIsSubmittingWireless(false);
+    }
+  };
+
+  const handleQuickConnect = async () => {
+    if (!pairedDeviceIp || !quickPort.trim()) return;
+    setIsConnectingQuick(true);
+    setWirelessFeedback(null);
+    try {
+      const fullEndpoint = `${pairedDeviceIp}:${quickPort.trim()}`;
+      const res = await deviceService.connectWirelessDevice(fullEndpoint);
+      if (res.ok) {
+        setQrStatus("paired_connected");
+        setQrMessage(`Dispositivo conectado en ${fullEndpoint}.`);
+        setWirelessFeedback({
+          type: "success",
+          text: `Conectado exitosamente a ${fullEndpoint}.`,
+        });
+        await refreshNow();
+      } else {
+        setWirelessFeedback({
+          type: "error",
+          text: res.error.message,
+          details: res.error.details,
+        });
+      }
+    } finally {
+      setIsConnectingQuick(false);
     }
   };
 
@@ -492,6 +539,48 @@ export function DeviceAndAdbConfigView({ adbState }: DeviceAndAdbConfigViewProps
                       <span>Nuevo QR</span>
                     </button>
                   </div>
+
+                  {qrStatus === "paired_only" && (
+                    <div className="rounded-xl bg-raven-accent/10 border border-raven-accent/30 p-3 space-y-2 text-left animate-in fade-in duration-200">
+                      <div className="flex items-center justify-between text-[11.5px] text-raven-accent font-medium">
+                        <span>Paso final: Introduce el puerto mostrado en tu teléfono</span>
+                      </div>
+                      <p className="text-[11px] text-raven-muted leading-relaxed">
+                        En la pantalla de Depuración inalámbrica de tu móvil, copia los 5 dígitos que aparecen en Dirección IP y puerto:
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 flex items-center bg-raven-bg border border-raven-border focus-within:border-raven-accent rounded-lg px-2.5 py-1.5 text-[12px] font-mono text-raven-text">
+                          <span className="text-raven-muted font-semibold">{pairedDeviceIp || "192.168.x.x"}:</span>
+                          <input
+                            type="text"
+                            placeholder="Puerto (ej. 39545)"
+                            value={quickPort}
+                            onChange={(e) => setQuickPort(e.target.value.replace(/\D/g, ""))}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                void handleQuickConnect();
+                              }
+                            }}
+                            className="flex-1 bg-transparent border-0 outline-none px-1 text-raven-text font-mono placeholder:text-raven-muted/50"
+                            autoFocus
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isConnectingQuick || !quickPort.trim()}
+                          onClick={() => void handleQuickConnect()}
+                          className="px-4 py-2 bg-raven-accent hover:bg-raven-accent/90 disabled:opacity-50 text-[#0A0A0D] font-semibold text-[12px] rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
+                        >
+                          {isConnectingQuick ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <span>Conectar</span>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

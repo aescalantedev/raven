@@ -11,6 +11,7 @@ use crate::scrcpy::decoder::{
 use crate::scrcpy::protocol::{
     map_viewer_to_device_position, read_next_stream_event, serialize_control_command,
     KeyAction, ScrcpyControlCommand, ScrcpyStreamEvent, TouchAction,
+    POINTER_ID_GENERIC_FINGER,
 };
 use crate::scrcpy::server_manager::{ScrcpyServerManager, ScrcpySessionConfig};
 use crate::scrcpy::transport::ScrcpyTransport;
@@ -83,6 +84,10 @@ pub enum ViewerInputPayload {
         container_height: f64,
         pressure: f32,
         buttons: i32,
+        #[serde(default)]
+        screen_width: Option<u32>,
+        #[serde(default)]
+        screen_height: Option<u32>,
     },
     Wheel {
         pointer_x: f64,
@@ -91,6 +96,10 @@ pub enum ViewerInputPayload {
         container_height: f64,
         delta_x: f32,
         delta_y: f32,
+        #[serde(default)]
+        screen_width: Option<u32>,
+        #[serde(default)]
+        screen_height: Option<u32>,
     },
     Keycode {
         action: KeyAction,
@@ -496,8 +505,8 @@ impl ScrcpySessionManager {
             (active.control_tx.clone(), snap.width, snap.height)
         };
 
-        let effective_w = if video_width > 0 { video_width } else { 1080 };
-        let effective_h = if video_height > 0 { video_height } else { 2400 };
+        let default_w = if video_width > 0 { video_width } else { 1080 };
+        let default_h = if video_height > 0 { video_height } else { 2400 };
 
         let commands: Vec<ScrcpyControlCommand> = match input {
             ViewerInputPayload::Pointer {
@@ -508,7 +517,12 @@ impl ScrcpySessionManager {
                 container_height,
                 pressure,
                 buttons,
+                screen_width,
+                screen_height,
             } => {
+                let effective_w = screen_width.filter(|&w| w > 0).unwrap_or(default_w);
+                let effective_h = screen_height.filter(|&h| h > 0).unwrap_or(default_h);
+
                 let position = map_viewer_to_device_position(
                     pointer_x,
                     pointer_y,
@@ -521,13 +535,24 @@ impl ScrcpySessionManager {
                     AdbServiceError::new(AdbErrorCode::ExecutionFailed, e.to_string(), None)
                 })?;
 
+                let action_btn = match action {
+                    TouchAction::Down => 1,
+                    TouchAction::Move => 0,
+                    TouchAction::Up => 1,
+                    _ => 0,
+                };
+                let btn_mask = match action {
+                    TouchAction::Up => 0,
+                    _ => if buttons != 0 { buttons } else { 1 },
+                };
+
                 vec![ScrcpyControlCommand::Touch {
                     action,
-                    pointer_id: -1, // POINTER_ID_MOUSE
+                    pointer_id: POINTER_ID_GENERIC_FINGER,
                     position,
                     pressure,
-                    action_button: 1, // AMOTION_EVENT_BUTTON_PRIMARY
-                    buttons,
+                    action_button: action_btn,
+                    buttons: btn_mask,
                 }]
             }
             ViewerInputPayload::Wheel {
@@ -537,7 +562,12 @@ impl ScrcpySessionManager {
                 container_height,
                 delta_x,
                 delta_y,
+                screen_width,
+                screen_height,
             } => {
+                let effective_w = screen_width.filter(|&w| w > 0).unwrap_or(default_w);
+                let effective_h = screen_height.filter(|&h| h > 0).unwrap_or(default_h);
+
                 let position = map_viewer_to_device_position(
                     pointer_x,
                     pointer_y,

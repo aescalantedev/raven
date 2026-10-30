@@ -104,4 +104,18 @@ export const scrcpyIpcService = {
   async sendControl(input: ViewerInputPayload): Promise<IpcResult<void>> {
     return invokeIpcCommand<void>("send_scrcpy_control", { input });
   },
+
+  async openPipWindow(
+    serial?: string | null,
+    isLandscape?: boolean,
+  ): Promise<IpcResult<void>> {
+    return invokeIpcCommand<void>("open_pip_window", {
+      serial: serial ?? null,
+      isLandscape: isLandscape ?? null,
+    });
+  },
+
+  async closePipWindow(): Promise<IpcResult<void>> {
+    return invokeIpcCommand<void>("close_pip_window");
+  },
 };

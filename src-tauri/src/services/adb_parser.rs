@@ -222,9 +222,12 @@ pub fn parse_adb_mdns_services(stdout: &str) -> Vec<MdnsDiscoveredService> {
             continue;
         }
 
-        let instance_name = parts[0].to_string();
-        let raw_type = parts[1].trim_end_matches('.');
-        let raw_endpoint = parts[2];
+        // In `adb mdns services`, the last column is ALWAYS the IP:Port endpoint.
+        // The second-to-last column is the service type (e.g. `_adb-tls-connect._tcp`).
+        // Preceding columns form the instance name, which can contain spaces or duplicate counters like `(2)`.
+        let raw_endpoint = parts[parts.len() - 1];
+        let raw_type = parts[parts.len() - 2].trim_end_matches('.');
+        let instance_name = parts[..parts.len() - 2].join(" ");
 
         let Ok((ip, port)) = validate_ip_port_endpoint(raw_endpoint) else {
             continue;

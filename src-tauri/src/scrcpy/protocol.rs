@@ -201,6 +201,12 @@ pub const CONTROL_TYPE_SET_DISPLAY_POWER: u8 = 10;
 pub const CONTROL_TYPE_ROTATE_DEVICE: u8 = 11;
 pub const CONTROL_TYPE_RESET_VIDEO: u8 = 17;
 
+/// Scrcpy pointer IDs for input simulation.
+/// `POINTER_ID_GENERIC_FINGER` simulates `SOURCE_TOUCHSCREEN` (finger taps/drags),
+/// supported natively by all Android apps, views, and mobile games.
+pub const POINTER_ID_MOUSE: i64 = -1;
+pub const POINTER_ID_GENERIC_FINGER: i64 = -2;
+
 /// Android `MotionEvent` action constants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -228,6 +228,7 @@ pub async fn run_adb_command(
 
     let mut command = Command::new(adb_binary);
     command.args(args).kill_on_drop(true);
+    command.env("ADB_MDNS_AUTO_CONNECT", "all");
 
     // Ensure DLLs (AdbWinApi.dll, AdbWinUsbApi.dll) in the bundled folder are always resolved
     if let Some(parent_dir) = adb_binary.parent() {
@@ -298,6 +299,7 @@ pub async fn run_adb_command_bytes(
 
     let mut command = Command::new(adb_binary);
     command.args(args).kill_on_drop(true);
+    command.env("ADB_MDNS_AUTO_CONNECT", "all");
 
     if let Some(parent_dir) = adb_binary.parent() {
         if parent_dir.is_dir() {

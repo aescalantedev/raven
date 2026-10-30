@@ -170,6 +170,8 @@ export type ViewerInputPayload =
       container_height: number;
       pressure: number;
       buttons: number;
+      screen_width?: number;
+      screen_height?: number;
     }
   | {
       type: "wheel";
@@ -179,6 +181,8 @@ export type ViewerInputPayload =
       container_height: number;
       delta_x: number;
       delta_y: number;
+      screen_width?: number;
+      screen_height?: number;
     }
   | {
       type: "keycode";
@@ -348,6 +352,8 @@ export type RegisteredIpcCommand =
   | "stop_scrcpy_session"
   | "get_scrcpy_session_status"
   | "send_scrcpy_control"
+  | "open_pip_window"
+  | "close_pip_window"
   | "list_device_packages"
   | "get_device_package_details"
   | "get_device_package_icon"

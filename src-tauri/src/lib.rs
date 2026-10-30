@@ -40,7 +40,8 @@ use commands::files_commands::{
     rename_android_entry, transfer_device_file,
 };
 use commands::scrcpy_commands::{
-    get_scrcpy_session_status, send_scrcpy_control, start_scrcpy_session, stop_scrcpy_session,
+    close_pip_window, get_scrcpy_session_status, open_pip_window, send_scrcpy_control,
+    start_scrcpy_session, stop_scrcpy_session,
 };
 use commands::system_commands::get_backend_health;
 use commands::terminal_commands::execute_terminal_command;
@@ -132,6 +133,8 @@ pub fn run() {
             stop_scrcpy_session,
             get_scrcpy_session_status,
             send_scrcpy_control,
+            open_pip_window,
+            close_pip_window,
             list_device_packages,
             get_device_package_details,
             get_device_package_icon,

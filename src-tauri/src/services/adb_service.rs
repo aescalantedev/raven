@@ -346,10 +346,20 @@ impl AdbService {
             ));
         }
 
-        // After pairing, discover the `_adb-tls-connect._tcp` port for this IP via mDNS
+        // After pairing, discover the `_adb-tls-connect._tcp` port for this IP via mDNS or device list
         let mut connected_endpoint: Option<String> = None;
-        for _ in 0..3 {
-            tokio::time::sleep(Duration::from_millis(450)).await;
+        for _ in 0..8 {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+
+            // 1. Check if device is already connected via ADB_MDNS_AUTO_CONNECT
+            if let Ok(devices) = Self::list_devices(custom_path).await {
+                if let Some(dev) = devices.into_iter().find(|d| d.serial.starts_with(&ip)) {
+                    connected_endpoint = Some(dev.serial);
+                    break;
+                }
+            }
+
+            // 2. Discover via adb mdns services
             if let Ok(mdns_out) =
                 run_adb_command(&binary_path, &["mdns", "services"], ADB_QUERY_TIMEOUT_MS).await
             {
