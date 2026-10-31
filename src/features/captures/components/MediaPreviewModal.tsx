@@ -9,6 +9,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import type { MediaCaptureItem } from "../../../services/ipc/contracts";
 
 interface MediaPreviewModalProps {
@@ -117,24 +118,13 @@ export function MediaPreviewModal({
               </p>
             </div>
           ) : (
-            <div className="text-center p-10 text-raven-muted flex flex-col items-center gap-3">
-              <div className="w-16 h-16 rounded-2xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400">
-                <FileVideo className="w-8 h-8" />
-              </div>
-              <p className="text-sm font-medium text-raven-text">
-                Grabación de pantalla MP4 ({item.durationSeconds ?? 0} s)
-              </p>
-              <p className="text-xs max-w-sm">
-                El archivo de vídeo está codificado y almacenado localmente. Haz clic en el botón de abajo para reproducirlo.
-              </p>
-              <button
-                type="button"
-                onClick={() => onOpenInSystem(item.id)}
-                className="mt-2 px-4 py-2 rounded-lg bg-raven-accent hover:bg-raven-accent-hover text-white text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer"
-              >
-                <ExternalLink className="w-4 h-4" />
-                <span>Reproducir en reproductor del sistema</span>
-              </button>
+            <div className="w-full h-full flex items-center justify-center p-2">
+              <video
+                src={convertFileSrc(item.filePath)}
+                controls
+                autoPlay
+                className="max-h-[62vh] max-w-full rounded-lg shadow-xl border border-raven-border/50 bg-black"
+              />
             </div>
           )}
         </div>

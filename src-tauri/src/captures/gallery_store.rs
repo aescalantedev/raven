@@ -5,19 +5,52 @@ use crate::captures::models::MediaCaptureItem;
 use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
 
 static GALLERY_LOCK: Mutex<()> = Mutex::new(());
+static INITIALIZED_CAPTURES_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+static INITIALIZED_RECORDINGS_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 pub struct GalleryStore;
 
 impl GalleryStore {
+    /// Initializes gallery storage with platform-resolved directories from Tauri.
+    pub fn init_directories(captures: Option<PathBuf>, recordings: Option<PathBuf>) {
+        if let Some(c) = captures {
+            let raven_c = c.join("Raven");
+            let _ = fs::create_dir_all(&raven_c);
+            let mut guard = INITIALIZED_CAPTURES_DIR.lock().unwrap();
+            *guard = Some(raven_c);
+        }
+        if let Some(r) = recordings {
+            let raven_r = r.join("Raven");
+            let _ = fs::create_dir_all(&raven_r);
+            let mut guard = INITIALIZED_RECORDINGS_DIR.lock().unwrap();
+            *guard = Some(raven_r);
+        }
+
+        // Migrate legacy workspace raven_media if present
+        Self::migrate_legacy_workspace_dir();
+    }
+
     pub fn get_captures_dir() -> PathBuf {
-        let base = resolve_user_dir("Pictures").unwrap_or_else(|| PathBuf::from("raven_media"));
+        if let Ok(guard) = INITIALIZED_CAPTURES_DIR.lock() {
+            if let Some(ref dir) = *guard {
+                return dir.clone();
+            }
+        }
+        let base = resolve_user_dir("Pictures")
+            .unwrap_or_else(|| get_user_home_fallback().join("RavenMedia"));
         let dir = base.join("Raven");
         let _ = fs::create_dir_all(&dir);
         dir
     }
 
     pub fn get_recordings_dir() -> PathBuf {
-        let base = resolve_user_dir("Videos").unwrap_or_else(|| Self::get_captures_dir());
+        if let Ok(guard) = INITIALIZED_RECORDINGS_DIR.lock() {
+            if let Some(ref dir) = *guard {
+                return dir.clone();
+            }
+        }
+        let base = resolve_user_dir("Videos")
+            .unwrap_or_else(|| Self::get_captures_dir());
         let dir = base.join("Raven");
         let _ = fs::create_dir_all(&dir);
         dir
@@ -152,22 +185,102 @@ impl GalleryStore {
             let _ = fs::write(path, serialized);
         }
     }
+
+    /// Migrates any items found in the legacy workspace relative directory (`raven_media/Raven`)
+    /// into the official user Pictures directory and cleans up the legacy folder to prevent watcher restarts.
+    fn migrate_legacy_workspace_dir() {
+        let legacy_dir = PathBuf::from("raven_media").join("Raven");
+        if !legacy_dir.is_dir() {
+            return;
+        }
+
+        let target_dir = Self::get_captures_dir();
+        let legacy_index = legacy_dir.join("gallery_index.json");
+
+        if legacy_index.is_file() {
+            if let Ok(content) = fs::read_to_string(&legacy_index) {
+                if let Ok(legacy_items) = serde_json::from_str::<Vec<MediaCaptureItem>>(&content) {
+                    for mut item in legacy_items {
+                        let old_path = PathBuf::from(&item.file_path);
+                        if old_path.is_file() {
+                            let new_path = target_dir.join(&item.file_name);
+                            if !new_path.is_file() {
+                                let _ = fs::copy(&old_path, &new_path);
+                            }
+                            item.file_path = new_path.to_string_lossy().to_string();
+                            Self::save_item(item);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Clean up legacy workspace directory to stop file watchers from triggering restarts
+        let _ = fs::remove_dir_all(PathBuf::from("raven_media"));
+    }
 }
 
-fn resolve_user_dir(folder_name: &str) -> Option<PathBuf> {
+fn get_user_home_fallback() -> PathBuf {
     #[cfg(target_os = "windows")]
     {
         if let Ok(profile) = std::env::var("USERPROFILE") {
-            let candidate = PathBuf::from(profile).join(folder_name);
-            if candidate.is_dir() {
-                return Some(candidate);
+            let p = PathBuf::from(profile);
+            if p.is_dir() {
+                return p;
             }
         }
     }
     #[cfg(not(target_os = "windows"))]
     {
         if let Ok(home) = std::env::var("HOME") {
-            let candidate = PathBuf::from(home).join(folder_name);
+            let h = PathBuf::from(home);
+            if h.is_dir() {
+                return h;
+            }
+        }
+    }
+    std::env::temp_dir()
+}
+
+fn resolve_user_dir(folder_name: &str) -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(profile_str) = std::env::var("USERPROFILE") {
+            let profile = PathBuf::from(profile_str);
+            let candidates: &[&[&str]] = match folder_name {
+                "Pictures" => &[
+                    &["Pictures"],
+                    &["OneDrive", "Imágenes"],
+                    &["OneDrive", "Pictures"],
+                    &["Imágenes"],
+                    &["Photos"],
+                ],
+                "Videos" => &[
+                    &["Videos"],
+                    &["OneDrive", "Vídeos"],
+                    &["OneDrive", "Videos"],
+                    &["Vídeos"],
+                    &["Movies"],
+                ],
+                _ => &[&[folder_name]],
+            };
+
+            for segments in candidates {
+                let mut path = profile.clone();
+                for seg in *segments {
+                    path.push(seg);
+                }
+                if path.is_dir() {
+                    return Some(path);
+                }
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        if let Ok(home_str) = std::env::var("HOME") {
+            let home = PathBuf::from(home_str);
+            let candidate = home.join(folder_name);
             if candidate.is_dir() {
                 return Some(candidate);
             }

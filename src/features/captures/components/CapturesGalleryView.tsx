@@ -5,9 +5,9 @@ import {
   Clock,
   ExternalLink,
   Eye,
-  FileVideo,
   FolderOpen,
   Loader2,
+  Play,
   RefreshCw,
   Search,
   StopCircle,
@@ -15,6 +15,7 @@ import {
   Video,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { PanelCard } from "../../../core/components/PanelCard";
 import { capturesIpcService } from "../../../services/ipc/capturesIpc.service";
 import type {
@@ -495,15 +496,24 @@ export function CapturesGalleryView({
                           </span>
                         </div>
                       ) : (
-                        <div className="flex flex-col items-center gap-1.5 text-purple-400">
-                          <div className="w-10 h-10 rounded-full bg-purple-500/20 border border-purple-500/40 flex items-center justify-center">
-                            <FileVideo className="w-5 h-5" />
+                        <div className="relative w-full h-full flex items-center justify-center bg-black/60">
+                          <video
+                            src={convertFileSrc(item.filePath)}
+                            preload="metadata"
+                            muted
+                            playsInline
+                            className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200 pointer-events-none"
+                          />
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/10 transition-colors pointer-events-none">
+                            <div className="w-8 h-8 rounded-full bg-black/60 backdrop-blur-xs border border-white/20 flex items-center justify-center text-white/90 shadow-md">
+                              <Play className="w-4 h-4 ml-0.5 text-white fill-white" />
+                            </div>
                           </div>
-                          <span className="text-[10px] font-mono">
-                            {item.durationSeconds
-                              ? formatDuration(item.durationSeconds)
-                              : "MP4 Vídeo"}
-                          </span>
+                          {item.durationSeconds ? (
+                            <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[9.5px] font-mono text-white/90 border border-white/10 pointer-events-none">
+                              {formatDuration(item.durationSeconds)}
+                            </span>
+                          ) : null}
                         </div>
                       )}
 

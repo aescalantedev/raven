@@ -57,6 +57,10 @@ use tauri::Manager;
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            let pic_dir = app.path().picture_dir().ok();
+            let vid_dir = app.path().video_dir().ok();
+            crate::captures::gallery_store::GalleryStore::init_directories(pic_dir, vid_dir);
+
             let config_file_path = app
                 .path()
                 .app_config_dir()
