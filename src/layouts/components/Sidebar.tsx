@@ -5,6 +5,8 @@ import {
   Image as ImageIcon,
   LayoutGrid,
   Monitor,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   Smartphone,
   Terminal,
@@ -21,6 +23,8 @@ interface SidebarProps {
   onSelectModule: (id: NavigationModuleId) => void;
   adbStatus: AdbEnvironmentStatus | null;
   connectedDevicesCount: number;
+  isCollapsed: boolean;
+  onToggleCollapse: () => void;
 }
 
 function renderModuleIcon(id: NavigationModuleId, isActive: boolean): ReactNode {
@@ -58,6 +62,8 @@ export function Sidebar({
   onSelectModule,
   adbStatus,
   connectedDevicesCount,
+  isCollapsed,
+  onToggleCollapse,
 }: SidebarProps) {
   const isAdbAvailable = Boolean(adbStatus?.available);
   const statusTitle = !adbStatus
@@ -75,25 +81,57 @@ export function Sidebar({
       : "Configurar ruta en Ajustes";
 
   return (
-    <aside className="w-[216px] shrink-0 h-full bg-raven-bg border-r border-raven-border flex flex-col justify-between px-3 py-4 select-none">
+    <aside
+      className={`shrink-0 h-full bg-raven-bg border-r border-raven-border flex flex-col justify-between py-4 select-none transition-all duration-300 ease-in-out ${
+        isCollapsed ? "w-[68px] px-2" : "w-[216px] px-3"
+      }`}
+    >
       {/* Brand header */}
       <div className="flex flex-col min-h-0">
-        <div className="flex items-center gap-2.5 px-2 pb-4 border-b border-raven-border/70">
-          <div className="w-10 h-10 rounded-xl bg-[#0D0C12] border border-raven-border/80 overflow-hidden flex items-center justify-center shrink-0">
-            <img
-              src={ravenLogo}
-              alt="Raven Logo"
-              className="w-9 h-9 object-contain"
-            />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[14px] font-semibold tracking-[0.26em] text-raven-gold leading-none">
-              RAVEN
+        <div
+          className={`flex items-center pb-3.5 border-b border-raven-border/70 ${
+            isCollapsed
+              ? "flex-col gap-2 justify-center px-0 text-center"
+              : "justify-between px-1.5"
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              className={`rounded-xl bg-[#0D0C12] border border-raven-border/80 overflow-hidden flex items-center justify-center shrink-0 transition-all ${
+                isCollapsed ? "w-9 h-9" : "w-9 h-9"
+              }`}
+            >
+              <img
+                src={ravenLogo}
+                alt="Raven Logo"
+                className="w-8 h-8 object-contain"
+              />
             </div>
-            <div className="text-[10px] text-raven-muted tracking-wide mt-1 truncate">
-              Android Device Control
-            </div>
+            {!isCollapsed && (
+              <div className="min-w-0">
+                <div className="text-[13.5px] font-semibold tracking-[0.22em] text-raven-gold leading-none">
+                  RAVEN
+                </div>
+                <div className="text-[9.5px] text-raven-muted tracking-wide mt-1 truncate">
+                  Device Control
+                </div>
+              </div>
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            title={isCollapsed ? "Expandir panel lateral" : "Colapsar panel lateral"}
+            className="p-1.5 rounded-lg text-raven-muted hover:text-raven-text hover:bg-raven-surface transition-colors cursor-pointer shrink-0"
+            aria-label={isCollapsed ? "Expandir panel lateral" : "Colapsar panel lateral"}
+          >
+            {isCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
+          </button>
         </div>
 
         {/* Navigation list */}
@@ -108,14 +146,22 @@ export function Sidebar({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectModule(item.id)}
-                className={`group relative w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[12.5px] font-medium transition-all ${
+                title={isCollapsed ? item.label : undefined}
+                className={`group relative w-full flex items-center rounded-lg text-[12.5px] font-medium transition-all ${
+                  isCollapsed
+                    ? "justify-center h-10 px-0"
+                    : "gap-3 px-3 py-2"
+                } ${
                   isActive
                     ? "bg-gradient-to-r from-raven-accent/22 to-raven-accent/8 text-raven-text border border-raven-accent/35 shadow-[0_0_20px_rgba(155,131,245,0.12)]"
                     : "text-raven-muted hover:text-raven-text hover:bg-raven-surface/70 border border-transparent"
                 }`}
               >
+                {isActive && isCollapsed && (
+                  <span className="absolute left-1 top-2 bottom-2 w-1 rounded-full bg-raven-accent" />
+                )}
                 {renderModuleIcon(item.id, isActive)}
-                <span className="truncate">{item.label}</span>
+                {!isCollapsed && <span className="truncate">{item.label}</span>}
               </button>
             );
           })}
@@ -127,8 +173,12 @@ export function Sidebar({
         <button
           type="button"
           onClick={() => onSelectModule(isAdbAvailable ? "device" : "settings")}
-          title={adbStatus?.resolvedExecutablePath ?? statusSubtitle}
-          className="w-full text-left rounded-xl bg-raven-surface hover:bg-raven-elevated border border-raven-border px-3 py-2.5 flex items-center gap-2.5 transition-colors"
+          title={`${statusTitle} · ${statusSubtitle}`}
+          className={`w-full text-left rounded-xl bg-raven-surface hover:bg-raven-elevated border border-raven-border transition-colors cursor-pointer flex items-center ${
+            isCollapsed
+              ? "justify-center h-10 px-0"
+              : "px-3 py-2.5 gap-2.5"
+          }`}
         >
           <div
             className={`relative flex items-center justify-center w-5 h-5 rounded-full shrink-0 ${
@@ -141,14 +191,16 @@ export function Sidebar({
               }`}
             />
           </div>
-          <div className="min-w-0">
-            <div className="text-[11.5px] font-semibold text-raven-text leading-tight truncate">
-              {statusTitle}
+          {!isCollapsed && (
+            <div className="min-w-0">
+              <div className="text-[11.5px] font-semibold text-raven-text leading-tight truncate">
+                {statusTitle}
+              </div>
+              <div className="text-[10px] text-raven-muted leading-tight mt-0.5 truncate">
+                {statusSubtitle}
+              </div>
             </div>
-            <div className="text-[10px] text-raven-muted leading-tight mt-0.5 truncate">
-              {statusSubtitle}
-            </div>
-          </div>
+          )}
         </button>
       </div>
     </aside>

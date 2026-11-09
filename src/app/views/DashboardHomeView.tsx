@@ -1,16 +1,13 @@
-import { InstalledAppsPanel } from "../../features/apps/components/InstalledAppsPanel";
-import { MOCK_INSTALLED_APPS } from "../../features/apps/data/apps.mock";
-import { DeviceOverviewCard } from "../../features/device/components/DeviceOverviewCard";
-import { QuickToolsCard } from "../../features/device/components/QuickToolsCard";
-import { QUICK_TOOLS_CATALOG } from "../../features/device/data/device.mock";
+import { useCallback, useEffect, useState } from "react";
+import { DeviceHeroWidget } from "../../features/device/components/DeviceHeroWidget";
+import { QuickActionPills } from "../../features/device/components/QuickActionPills";
+import { QuickHardwareToggles } from "../../features/device/components/QuickHardwareToggles";
 import type { UseAdbDevicesState } from "../../features/device/hooks/useAdbDevices";
-import { ScreenControlPanel } from "../../features/scrcpy/components/ScreenControlPanel";
-import {
-  HARDWARE_CONTROL_BUTTONS,
-  MOCK_SCREEN_MIRROR_CONFIG,
-} from "../../features/scrcpy/data/scrcpy.mock";
-import { RecentActivityPanel } from "../../features/system/components/RecentActivityPanel";
-import { SystemResourcesPanel } from "../../features/system/components/SystemResourcesPanel";
+import { ActivityTimelineWidget } from "../../features/system/components/ActivityTimelineWidget";
+import { MediaPlaybackWidget } from "../../features/system/components/MediaPlaybackWidget";
+import { MobileNotificationsWidget } from "../../features/system/components/MobileNotificationsWidget";
+import { diagnosticsIpcService } from "../../services/ipc/diagnosticsIpc.service";
+import type { SystemDiagnosticsSnapshot } from "../../services/ipc/contracts";
 import type { NavigationModuleId } from "../../types/navigation.types";
 
 interface DashboardHomeViewProps {
@@ -22,66 +19,72 @@ export function DashboardHomeView({
   adbState,
   onSelectModule,
 }: DashboardHomeViewProps) {
-  const {
-    adbStatus,
-    devices,
-    selectedListItem,
-    deviceDetails,
-    isInitialLoading,
-    isLoadingDetails,
-    lastError,
-    selectDevice,
-    refreshNow,
-  } = adbState;
+  const { selectedListItem, deviceDetails } = adbState;
+  const isAuthorized = Boolean(selectedListItem?.isAuthorized);
+  const selectedSerial = selectedListItem?.serial ?? null;
+
+  const [diagnostics, setDiagnostics] =
+    useState<SystemDiagnosticsSnapshot | null>(null);
+
+  const fetchDiagnostics = useCallback(async () => {
+    if (!selectedSerial || !isAuthorized) {
+      setDiagnostics(null);
+      return;
+    }
+    const res = await diagnosticsIpcService.getDeviceDiagnostics(selectedSerial);
+    if (res.ok) {
+      setDiagnostics(res.data);
+    }
+  }, [selectedSerial, isAuthorized]);
+
+  useEffect(() => {
+    void fetchDiagnostics();
+  }, [fetchDiagnostics]);
 
   return (
-    <div className="grid grid-cols-12 gap-3.5 h-full w-full min-h-0 min-w-0">
-      {/* Left column: Active Device Overview + Quick Tools */}
-      <div className="col-span-4 flex flex-col gap-3.5 min-h-0 min-w-0">
-        <DeviceOverviewCard
-          adbStatus={adbStatus}
-          devices={devices}
-          selectedListItem={selectedListItem}
-          deviceDetails={deviceDetails}
-          isInitialLoading={isInitialLoading}
-          isLoadingDetails={isLoadingDetails}
-          lastError={lastError}
-          onSelectDevice={selectDevice}
-          onRefresh={refreshNow}
-          onNavigateModule={onSelectModule}
-        />
-        <QuickToolsCard
-          tools={QUICK_TOOLS_CATALOG}
+    <div className="h-full w-full flex flex-col gap-3.5 min-h-0 min-w-0 overflow-y-auto raven-scroll pr-1 pb-3">
+      {/* TIER 1 (Top Row): Device Hero Card (60%) + Spotify Connect (40%) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch min-h-[195px] shrink-0">
+        <div className="lg:col-span-7 flex">
+          <DeviceHeroWidget
+            selectedListItem={selectedListItem}
+            deviceDetails={deviceDetails}
+            diagnostics={diagnostics}
+            onNavigateModule={onSelectModule}
+          />
+        </div>
+        <div className="lg:col-span-5 flex">
+          <MediaPlaybackWidget />
+        </div>
+      </div>
+
+      {/* TIER 2 (Middle Row): 100% FULL-WIDTH BANNER OF 6 ACTION CARDS */}
+      <div className="w-full shrink-0">
+        <QuickActionPills
           onSelectModule={onSelectModule}
+          isDeviceAuthorized={isAuthorized}
         />
       </div>
 
-      {/* Center column: Live Screen Control (scrcpy viewport) */}
-      <div className="col-span-4 flex flex-col min-h-0 min-w-0">
-        <ScreenControlPanel
-          initialConfig={MOCK_SCREEN_MIRROR_CONFIG}
-          hardwareButtons={HARDWARE_CONTROL_BUTTONS}
-          selectedSerial={selectedListItem?.serial ?? null}
-          isDeviceAuthorized={Boolean(selectedListItem?.isAuthorized)}
-          onRequestExpand={() => onSelectModule("screen")}
-        />
-      </div>
+      {/* TIER 3 (Bottom Row): Mobile Notifications (60%) + Hardware Controls & Activity (40%) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 flex-1 min-h-[290px]">
+        {/* Left Column: Interactive Mobile Notifications with Quick Reply */}
+        <div className="lg:col-span-7 flex flex-col min-h-0">
+          <MobileNotificationsWidget />
+        </div>
 
-      {/* Right column: Installed Apps + System Resources + Recent Activity */}
-      <div className="col-span-4 flex flex-col gap-3.5 min-h-0 min-w-0">
-        <InstalledAppsPanel
-          apps={MOCK_INSTALLED_APPS}
-          selectedSerial={selectedListItem?.serial ?? null}
-          isDeviceAuthorized={Boolean(selectedListItem?.isAuthorized)}
-          onOpenAppsManager={() => onSelectModule("apps")}
-        />
-        <SystemResourcesPanel
-          selectedSerial={selectedListItem?.serial ?? null}
-          batteryLevel={deviceDetails?.batteryLevel ?? null}
-          isCharging={deviceDetails?.isCharging ?? null}
-          isDeviceAuthorized={Boolean(selectedListItem?.isAuthorized)}
-        />
-        <RecentActivityPanel />
+        {/* Right Column: Hardware Toggles Grid + Activity Timeline */}
+        <div className="lg:col-span-5 flex flex-col gap-3.5 min-h-0">
+          <div className="shrink-0">
+            <QuickHardwareToggles
+              selectedSerial={selectedSerial}
+              isDeviceAuthorized={isAuthorized}
+            />
+          </div>
+          <div className="flex-1 min-h-0 flex flex-col">
+            <ActivityTimelineWidget onNavigateModule={onSelectModule} />
+          </div>
+        </div>
       </div>
     </div>
   );

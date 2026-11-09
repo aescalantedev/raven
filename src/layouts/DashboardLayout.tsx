@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type {
   AdbDeviceDetails,
   AdbDeviceListItem,
@@ -24,6 +24,8 @@ interface DashboardLayoutProps {
   children: ReactNode;
 }
 
+const SIDEBAR_COLLAPSED_STORAGE_KEY = "raven_sidebar_collapsed";
+
 export function DashboardLayout({
   modules,
   activeModuleId,
@@ -38,6 +40,26 @@ export function DashboardLayout({
   onRefresh,
   children,
 }: DashboardLayoutProps) {
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  const handleToggleSidebar = () => {
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage exceptions
+      }
+      return next;
+    });
+  };
+
   const currentModule =
     modules.find((m) => m.id === activeModuleId) ?? modules[0];
 
@@ -49,6 +71,8 @@ export function DashboardLayout({
         onSelectModule={onSelectModule}
         adbStatus={adbStatus}
         connectedDevicesCount={devices.length}
+        isCollapsed={isSidebarCollapsed}
+        onToggleCollapse={handleToggleSidebar}
       />
 
       <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden">
