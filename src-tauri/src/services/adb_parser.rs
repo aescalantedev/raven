@@ -1,6 +1,6 @@
+use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
 
 /// Normalized state reported by ADB for a connected endpoint.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,9 +101,9 @@ pub fn validate_serial(serial: &str) -> Result<String, AdbServiceError> {
         ));
     }
 
-    let valid_chars = trimmed.chars().all(|c| {
-        c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '-' | '_')
-    });
+    let valid_chars = trimmed
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '-' | '_'));
 
     if !valid_chars {
         return Err(AdbServiceError::new(

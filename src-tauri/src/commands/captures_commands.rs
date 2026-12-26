@@ -1,12 +1,10 @@
-use tauri::State;
 use crate::captures::gallery_store::GalleryStore;
-use crate::captures::models::{
-    MediaCaptureItem, RecordingStatus, StartRecordingOptions,
-};
+use crate::captures::models::{MediaCaptureItem, RecordingStatus, StartRecordingOptions};
 use crate::captures::recorder::ScreenRecorder;
 use crate::captures::service::CapturesService;
 use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
 use crate::state::app_state::AppState;
+use tauri::State;
 
 fn resolve_adb_and_serial(
     state: &AppState,

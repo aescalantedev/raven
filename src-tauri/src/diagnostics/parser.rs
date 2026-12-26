@@ -59,7 +59,9 @@ pub fn parse_battery_dumpsys(raw: &str) -> Option<BatteryDiagnostics> {
 
     let lvl = level?;
     let normalized_level = if scale > 0 {
-        ((lvl as f32 / scale as f32) * 100.0).round().clamp(0.0, 100.0) as u8
+        ((lvl as f32 / scale as f32) * 100.0)
+            .round()
+            .clamp(0.0, 100.0) as u8
     } else {
         lvl
     };
@@ -150,7 +152,9 @@ pub fn parse_meminfo(raw: &str) -> Option<MemoryDiagnostics> {
     let free = mem_free.unwrap_or(0);
     let used = total.saturating_sub(available);
     let pct = if total > 0 {
-        ((used as f64 / total as f64) * 100.0).round().clamp(0.0, 100.0) as u8
+        ((used as f64 / total as f64) * 100.0)
+            .round()
+            .clamp(0.0, 100.0) as u8
     } else {
         0
     };
@@ -186,7 +190,9 @@ pub fn parse_df_storage(raw: &str) -> Option<StorageDiagnostics> {
             let avail_bytes = avail_1k.saturating_mul(1024);
 
             let pct = if total_bytes > 0 {
-                ((used_bytes as f64 / total_bytes as f64) * 100.0).round().clamp(0.0, 100.0) as u8
+                ((used_bytes as f64 / total_bytes as f64) * 100.0)
+                    .round()
+                    .clamp(0.0, 100.0) as u8
             } else {
                 0
             };

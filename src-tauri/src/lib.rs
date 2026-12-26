@@ -16,9 +16,8 @@ use commands::activity_commands::{
     clear_activity_logs, export_activity_logs, get_recent_activity_logs,
 };
 use commands::apps_commands::{
-    get_device_package_details, get_device_package_icon, install_device_apk,
-    launch_device_package, list_device_packages, pick_apk_file, set_device_package_enabled,
-    uninstall_device_package,
+    get_device_package_details, get_device_package_icon, install_device_apk, launch_device_package,
+    list_device_packages, pick_apk_file, set_device_package_enabled, uninstall_device_package,
 };
 use commands::camera_commands::{
     get_camera_session_status, list_device_cameras, start_camera_recording, start_camera_session,
@@ -49,7 +48,7 @@ use commands::tools_commands::{
     clean_device_junk_files, get_device_logcat, open_device_settings, optimize_device_memory,
     reboot_device_mode, scan_device_media_rescue, toggle_device_screen_lock,
 };
-use process::external_runner::{adb_exe_filename, BinaryResolutionStrategy};
+use process::external_runner::{BinaryResolutionStrategy, adb_exe_filename};
 use state::app_state::AppState;
 use tauri::Manager;
 
@@ -75,9 +74,7 @@ pub fn run() {
                     .join("resources")
                     .join("platform-tools")
                     .join(adb_exe_filename());
-                let adb_candidate_b = resource_dir
-                    .join("platform-tools")
-                    .join(adb_exe_filename());
+                let adb_candidate_b = resource_dir.join("platform-tools").join(adb_exe_filename());
 
                 let bundled_adb = if adb_candidate_a.is_file() {
                     Some(adb_candidate_a)

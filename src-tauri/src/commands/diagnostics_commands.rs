@@ -1,9 +1,9 @@
-use tauri::State;
 use crate::diagnostics::models::SystemDiagnosticsSnapshot;
-use crate::diagnostics::notifications::{fetch_device_notifications, DeviceNotificationsSnapshot};
+use crate::diagnostics::notifications::{DeviceNotificationsSnapshot, fetch_device_notifications};
 use crate::diagnostics::service::DiagnosticsService;
 use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
 use crate::state::app_state::AppState;
+use tauri::State;
 
 fn resolve_adb_and_serial(
     state: &AppState,

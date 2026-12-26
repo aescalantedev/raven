@@ -1,10 +1,10 @@
+use crate::process::external_runner::{AdbErrorCode, AdbServiceError, run_adb_command};
+use crate::scrcpy::protocol::{read_device_meta, read_dummy_byte, read_video_codec_header};
+use crate::services::adb_parser::validate_serial;
 use std::net::TcpListener;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::net::TcpStream;
-use crate::process::external_runner::{run_adb_command, AdbErrorCode, AdbServiceError};
-use crate::scrcpy::protocol::{read_device_meta, read_dummy_byte, read_video_codec_header};
-use crate::services::adb_parser::validate_serial;
 
 const ADB_FORWARD_TIMEOUT_MS: u64 = 5_000;
 const TUNNEL_CONNECT_TIMEOUT_MS: u64 = 7_500;
@@ -74,8 +74,7 @@ impl ScrcpyTransport {
             local_spec.as_str(),
             remote_spec.as_str(),
         ];
-        let output =
-            run_adb_command(adb_binary, &forward_args, ADB_FORWARD_TIMEOUT_MS).await?;
+        let output = run_adb_command(adb_binary, &forward_args, ADB_FORWARD_TIMEOUT_MS).await?;
 
         if output.exit_code != Some(0) {
             return Err(AdbServiceError::new(
@@ -236,7 +235,8 @@ impl ScrcpyTransport {
                     {
                         Ok(Ok(())) => break stream,
                         _ => {
-                            tokio::time::sleep(Duration::from_millis(TUNNEL_RETRY_INTERVAL_MS)).await;
+                            tokio::time::sleep(Duration::from_millis(TUNNEL_RETRY_INTERVAL_MS))
+                                .await;
                         }
                     }
                 }

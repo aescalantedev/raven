@@ -1,11 +1,11 @@
-use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::State;
 use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
 use crate::scrcpy::server_manager::ScrcpySessionConfig;
 use crate::scrcpy::session_manager::{ScrcpySessionSnapshot, ViewerInputPayload};
 use crate::services::adb_parser::AdbDeviceState;
 use crate::services::adb_service::AdbService;
 use crate::state::app_state::AppState;
+use tauri::State;
+use tauri::ipc::{Channel, InvokeResponseBody};
 
 /// Starts a native `scrcpy-server` v5.0.1 streaming and control session for the selected device,
 /// streaming binary H.264 frames and session state snapshots over `on_stream`.
@@ -59,7 +59,10 @@ pub async fn start_scrcpy_session(
         return Err(AdbServiceError::new(
             AdbErrorCode::DeviceUnauthorized,
             "El dispositivo seleccionado no está autorizado o se encuentra fuera de línea.",
-            Some(format!("Estado actual reportado por ADB: {:?}", device_item.state)),
+            Some(format!(
+                "Estado actual reportado por ADB: {:?}",
+                device_item.state
+            )),
         ));
     }
 
@@ -143,25 +146,22 @@ pub async fn open_pip_window(
         _ => format!("/?pip=true&{orientation_query}"),
     };
 
-    let window = tauri::WebviewWindowBuilder::new(
-        &app,
-        "pip",
-        tauri::WebviewUrl::App(query_param.into()),
-    )
-    .title("Raven - Pantalla Flotante (PiP)")
-    .inner_size(win_w, win_h)
-    .min_inner_size(240.0, 180.0)
-    .resizable(true)
-    .always_on_top(true)
-    .decorations(true)
-    .build()
-    .map_err(|err| {
-        AdbServiceError::new(
-            AdbErrorCode::ExecutionFailed,
-            format!("No se pudo inicializar la ventana PiP: {err}"),
-            None,
-        )
-    })?;
+    let window =
+        tauri::WebviewWindowBuilder::new(&app, "pip", tauri::WebviewUrl::App(query_param.into()))
+            .title("Raven - Pantalla Flotante (PiP)")
+            .inner_size(win_w, win_h)
+            .min_inner_size(240.0, 180.0)
+            .resizable(true)
+            .always_on_top(true)
+            .decorations(true)
+            .build()
+            .map_err(|err| {
+                AdbServiceError::new(
+                    AdbErrorCode::ExecutionFailed,
+                    format!("No se pudo inicializar la ventana PiP: {err}"),
+                    None,
+                )
+            })?;
 
     // Hook on_window_event so that whenever the PiP window is destroyed (via UI, OS X, Alt+F4),
     // we stop the scrcpy session cleanly and notify the main window to resume.

@@ -1,13 +1,11 @@
-use tauri::State;
-use crate::process::external_runner::{
-    validate_custom_adb_path, AdbErrorCode, AdbServiceError,
-};
-use crate::services::adb_parser::{validate_serial, AdbDeviceDetails};
+use crate::process::external_runner::{AdbErrorCode, AdbServiceError, validate_custom_adb_path};
+use crate::services::adb_parser::{AdbDeviceDetails, validate_serial};
 use crate::services::adb_service::{
-    current_epoch_ms, AdbDevicesSnapshot, AdbEnvironmentStatus, AdbService, QrPairingPollResult,
-    WirelessConnectionResult,
+    AdbDevicesSnapshot, AdbEnvironmentStatus, AdbService, QrPairingPollResult,
+    WirelessConnectionResult, current_epoch_ms,
 };
 use crate::state::app_state::AppState;
+use tauri::State;
 
 fn read_custom_adb_path(state: &AppState) -> Result<Option<String>, AdbServiceError> {
     let guard = state.registry.lock().map_err(|_| {

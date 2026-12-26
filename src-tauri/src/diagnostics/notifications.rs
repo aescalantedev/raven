@@ -1,8 +1,8 @@
-use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
-use crate::process::external_runner::{resolve_adb_binary, run_adb_command, AdbServiceError};
+use crate::process::external_runner::{AdbServiceError, resolve_adb_binary, run_adb_command};
 use crate::services::adb_parser::validate_serial;
 use crate::services::adb_service::current_epoch_ms;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 const NOTIFICATION_QUERY_TIMEOUT_MS: u64 = 5_000;
 
@@ -100,7 +100,9 @@ pub fn parse_dumpsys_notifications(raw: &str) -> Vec<DeviceNotificationItem> {
         if let Some(pkg) = pkg_opt.take() {
             let title = title_opt.take().unwrap_or_default();
             let text = text_opt.take().unwrap_or_default();
-            let key = key_opt.take().unwrap_or_else(|| format!("{pkg}:{title}:{text}"));
+            let key = key_opt
+                .take()
+                .unwrap_or_else(|| format!("{pkg}:{title}:{text}"));
             let post_time = post_time_opt.take();
             let is_ongoing = *ongoing;
             *ongoing = false;

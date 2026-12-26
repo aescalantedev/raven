@@ -1,16 +1,14 @@
-use std::fs;
-use std::path::PathBuf;
-use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use crate::activity::logger::ActivityLogger;
 use crate::captures::gallery_store::GalleryStore;
 use crate::captures::models::{
     MediaCaptureItem, MediaCaptureKind, RecordingStatus, StartRecordingOptions,
 };
-use crate::process::external_runner::{
-    run_adb_command, AdbErrorCode, AdbServiceError,
-};
+use crate::process::external_runner::{AdbErrorCode, AdbServiceError, run_adb_command};
 use crate::services::adb_service::AdbService;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 struct ActiveRecordingSession {
     start_time_ms: u64,
@@ -38,7 +36,13 @@ impl ScreenRecorder {
             AdbService::ensure_device_ready(custom_adb_path, raw_serial).await?;
 
         {
-            let guard = ACTIVE_SESSION.lock().unwrap();
+            let guard = ACTIVE_SESSION.lock().map_err(|_| {
+                AdbServiceError::new(
+                    AdbErrorCode::ExecutionFailed,
+                    "No se pudo verificar el estado de grabación.",
+                    None,
+                )
+            })?;
             if guard.is_some() {
                 return Err(AdbServiceError::new(
                     AdbErrorCode::ExecutionFailed,
@@ -115,7 +119,13 @@ impl ScreenRecorder {
         };
 
         {
-            let mut guard = ACTIVE_SESSION.lock().unwrap();
+            let mut guard = ACTIVE_SESSION.lock().map_err(|_| {
+                AdbServiceError::new(
+                    AdbErrorCode::ExecutionFailed,
+                    "No se pudo registrar la sesión de grabación.",
+                    None,
+                )
+            })?;
             *guard = Some(session);
         }
 
@@ -146,7 +156,13 @@ impl ScreenRecorder {
             AdbService::ensure_device_ready(custom_adb_path, raw_serial).await?;
 
         let session = {
-            let mut guard = ACTIVE_SESSION.lock().unwrap();
+            let mut guard = ACTIVE_SESSION.lock().map_err(|_| {
+                AdbServiceError::new(
+                    AdbErrorCode::ExecutionFailed,
+                    "No se pudo acceder a la sesión de grabación activa.",
+                    None,
+                )
+            })?;
             guard.take()
         };
 
@@ -159,7 +175,15 @@ impl ScreenRecorder {
         })?;
 
         // 1. Send SIGINT (2) to screenrecord so it cleanly closes the MP4 container
-        let kill_args = ["-s", serial.as_str(), "shell", "pkill", "-2", "-f", "screenrecord"];
+        let kill_args = [
+            "-s",
+            serial.as_str(),
+            "shell",
+            "pkill",
+            "-2",
+            "-f",
+            "screenrecord",
+        ];
         let _ = run_adb_command(&adb_binary, &kill_args, 5_000).await;
 
         // Allow Android MediaCodec to flush and write the `moov` atom cleanly
@@ -177,7 +201,14 @@ impl ScreenRecorder {
         let pull_out = run_adb_command(&adb_binary, &pull_args, 30_000).await?;
 
         // 3. Remove remote file from Android
-        let rm_args = ["-s", serial.as_str(), "shell", "rm", "-f", session.remote_path.as_str()];
+        let rm_args = [
+            "-s",
+            serial.as_str(),
+            "shell",
+            "rm",
+            "-f",
+            session.remote_path.as_str(),
+        ];
         let _ = run_adb_command(&adb_binary, &rm_args, 5_000).await;
 
         if pull_out.exit_code != Some(0) || !session.local_target_path.is_file() {
@@ -220,7 +251,12 @@ impl ScreenRecorder {
         ActivityLogger::log(
             "screen_recording",
             "Grabación de pantalla completada",
-            format!("{} ({} s, {:.2} MB)", item.file_name, duration_secs, size_bytes as f64 / 1_048_576.0),
+            format!(
+                "{} ({} s, {:.2} MB)",
+                item.file_name,
+                duration_secs,
+                size_bytes as f64 / 1_048_576.0
+            ),
             Some(session.device_serial),
             "success",
         );
@@ -230,7 +266,7 @@ impl ScreenRecorder {
 
     /// Queries the live recording status and elapsed time.
     pub fn get_recording_status() -> RecordingStatus {
-        let guard = ACTIVE_SESSION.lock().unwrap();
+        let guard = ACTIVE_SESSION.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(session) = guard.as_ref() {
             let now_ms = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -268,7 +304,10 @@ fn format_epoch_date_rec(epoch_ms: u64) -> String {
     let seconds = rem_secs % 60;
 
     let (year, month, day) = days_to_ymd_rec(days);
-    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, month, day, hours, minutes, seconds)
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+        year, month, day, hours, minutes, seconds
+    )
 }
 
 fn days_to_ymd_rec(days: u64) -> (u64, u64, u64) {
@@ -289,7 +328,16 @@ fn days_to_ymd_rec(days: u64) -> (u64, u64, u64) {
     let days_in_months = [
         31,
         if leap { 29 } else { 28 },
-        31, 30, 31, 30, 31, 31, 30, 31, 30, 31,
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
     ];
     for &dim in &days_in_months {
         if d >= dim {

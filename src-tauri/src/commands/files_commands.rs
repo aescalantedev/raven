@@ -1,5 +1,3 @@
-use tauri::ipc::Channel;
-use tauri::State;
 use crate::files::parser::{
     AndroidDirectoryListing, AndroidPathMetadata, FileTransferDirection, FileTransferProgress,
     FsEntryKind, LocalDirectoryListing,
@@ -7,6 +5,8 @@ use crate::files::parser::{
 use crate::files::service::FilesService;
 use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
 use crate::state::app_state::AppState;
+use tauri::State;
+use tauri::ipc::Channel;
 
 fn resolve_adb_and_serial(
     state: &AppState,

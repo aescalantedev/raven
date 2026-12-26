@@ -1,14 +1,28 @@
-use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::State;
 use crate::camera::config::CameraSessionConfig;
 use crate::camera::discovery::{CameraDeviceInfo, CameraDiscovery};
 use crate::camera::session_manager::CameraSessionSnapshot;
 use crate::captures::models::{MediaCaptureItem, RecordingStatus};
-use crate::process::external_runner::{
-    resolve_adb_binary, AdbErrorCode, AdbServiceError,
-};
+use crate::process::external_runner::{AdbErrorCode, AdbServiceError, resolve_adb_binary};
 use crate::scrcpy::server_manager::ScrcpyServerManager;
 use crate::state::app_state::AppState;
+use tauri::State;
+use tauri::ipc::{Channel, InvokeResponseBody};
+
+fn read_registry_paths(
+    state: &State<'_, AppState>,
+) -> Result<(Option<String>, Option<String>), AdbServiceError> {
+    let reg = state.registry.lock().map_err(|_| {
+        AdbServiceError::new(
+            AdbErrorCode::ExecutionFailed,
+            "No se pudo leer la configuración de ADB/scrcpy.",
+            None,
+        )
+    })?;
+    Ok((
+        reg.custom_adb_path.clone(),
+        reg.custom_scrcpy_server_path.clone(),
+    ))
+}
 
 fn resolve_target_serial(
     state: &State<'_, AppState>,
@@ -21,7 +35,13 @@ fn resolve_target_serial(
         }
     }
 
-    let reg = state.registry.lock().unwrap();
+    let reg = state.registry.lock().map_err(|_| {
+        AdbServiceError::new(
+            AdbErrorCode::ExecutionFailed,
+            "No se pudo acceder al registro de estado de la aplicación.",
+            None,
+        )
+    })?;
     if let Some(ref s) = reg.active_device_serial {
         let trimmed = s.trim().to_string();
         if !trimmed.is_empty() {
@@ -42,10 +62,7 @@ pub async fn list_device_cameras(
     serial: Option<String>,
 ) -> Result<Vec<CameraDeviceInfo>, AdbServiceError> {
     let target_serial = resolve_target_serial(&state, serial)?;
-    let (custom_adb, custom_server) = {
-        let reg = state.registry.lock().unwrap();
-        (reg.custom_adb_path.clone(), reg.custom_scrcpy_server_path.clone())
-    };
+    let (custom_adb, custom_server) = read_registry_paths(&state)?;
 
     let (adb_binary, _) = resolve_adb_binary(custom_adb.as_deref())?;
     let server_binary = ScrcpyServerManager::resolve_server_binary(custom_server.as_deref())?;
@@ -61,10 +78,7 @@ pub async fn start_camera_session(
     config: Option<CameraSessionConfig>,
 ) -> Result<CameraSessionSnapshot, AdbServiceError> {
     let target_serial = resolve_target_serial(&state, serial)?;
-    let (custom_adb, custom_server) = {
-        let reg = state.registry.lock().unwrap();
-        (reg.custom_adb_path.clone(), reg.custom_scrcpy_server_path.clone())
-    };
+    let (custom_adb, custom_server) = read_registry_paths(&state)?;
 
     let cfg = config.unwrap_or_default();
     state
@@ -100,10 +114,7 @@ pub async fn take_camera_photo(
     serial: Option<String>,
 ) -> Result<MediaCaptureItem, AdbServiceError> {
     let target_serial = resolve_target_serial(&state, serial)?;
-    let custom_adb = {
-        let reg = state.registry.lock().unwrap();
-        reg.custom_adb_path.clone()
-    };
+    let (custom_adb, _) = read_registry_paths(&state)?;
 
     state
         .camera_manager
@@ -117,10 +128,7 @@ pub async fn start_camera_recording(
     serial: Option<String>,
 ) -> Result<RecordingStatus, AdbServiceError> {
     let target_serial = resolve_target_serial(&state, serial)?;
-    let custom_adb = {
-        let reg = state.registry.lock().unwrap();
-        reg.custom_adb_path.clone()
-    };
+    let (custom_adb, _) = read_registry_paths(&state)?;
 
     state
         .camera_manager
@@ -134,10 +142,7 @@ pub async fn stop_camera_recording(
     serial: Option<String>,
 ) -> Result<MediaCaptureItem, AdbServiceError> {
     let target_serial = resolve_target_serial(&state, serial)?;
-    let custom_adb = {
-        let reg = state.registry.lock().unwrap();
-        reg.custom_adb_path.clone()
-    };
+    let (custom_adb, _) = read_registry_paths(&state)?;
 
     state
         .camera_manager

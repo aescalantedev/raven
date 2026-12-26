@@ -1,14 +1,14 @@
+use crate::apps::parser::{
+    AndroidAppCategory, AndroidPackageDetails, AndroidPackageSummary, ApkInstallResult,
+    PackageStateChangeResult, UninstallMode, UninstallPackageResult, classify_apk_install_output,
+    classify_uninstall_output, parse_dumpsys_package_details, parse_pm_list_packages_f,
+    parse_pm_list_packages_simple, parse_resolved_launcher_activity, validate_package_name,
+};
+use crate::process::external_runner::{AdbErrorCode, AdbServiceError, run_adb_command};
+use crate::services::adb_service::AdbService;
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use crate::apps::parser::{
-    classify_apk_install_output, classify_uninstall_output, parse_dumpsys_package_details,
-    parse_pm_list_packages_f, parse_pm_list_packages_simple, parse_resolved_launcher_activity,
-    validate_package_name, AndroidAppCategory, AndroidPackageDetails, AndroidPackageSummary,
-    ApkInstallResult, PackageStateChangeResult, UninstallMode, UninstallPackageResult,
-};
-use crate::process::external_runner::{run_adb_command, AdbErrorCode, AdbServiceError};
-use crate::services::adb_service::AdbService;
 
 const ADB_APPS_LIST_TIMEOUT_MS: u64 = 12_000;
 const ADB_APPS_DETAIL_TIMEOUT_MS: u64 = 8_000;
@@ -27,11 +27,20 @@ impl AppsService {
             AdbService::ensure_device_ready(custom_adb_path, raw_serial).await?;
 
         // 1. Disabled packages set (`pm list packages -d`)
-        let disabled_args = ["-s", serial.as_str(), "shell", "pm", "list", "packages", "-d"];
-        let disabled_set = match run_adb_command(&adb_binary, &disabled_args, ADB_APPS_DETAIL_TIMEOUT_MS).await {
-            Ok(out) if out.exit_code == Some(0) => parse_pm_list_packages_simple(&out.stdout),
-            _ => Default::default(),
-        };
+        let disabled_args = [
+            "-s",
+            serial.as_str(),
+            "shell",
+            "pm",
+            "list",
+            "packages",
+            "-d",
+        ];
+        let disabled_set =
+            match run_adb_command(&adb_binary, &disabled_args, ADB_APPS_DETAIL_TIMEOUT_MS).await {
+                Ok(out) if out.exit_code == Some(0) => parse_pm_list_packages_simple(&out.stdout),
+                _ => Default::default(),
+            };
 
         // 2. Third-party user packages (`pm list packages -f -3`)
         let user_args = [
@@ -44,8 +53,7 @@ impl AppsService {
             "-f",
             "-3",
         ];
-        let user_out =
-            run_adb_command(&adb_binary, &user_args, ADB_APPS_LIST_TIMEOUT_MS).await?;
+        let user_out = run_adb_command(&adb_binary, &user_args, ADB_APPS_LIST_TIMEOUT_MS).await?;
         if user_out.exit_code != Some(0) {
             return Err(AdbServiceError::new(
                 AdbErrorCode::ExecutionFailed,
@@ -70,13 +78,17 @@ impl AppsService {
         let mut merged: HashMap<String, AndroidPackageSummary> = HashMap::new();
 
         if sys_out.exit_code == Some(0) {
-            for item in parse_pm_list_packages_f(&sys_out.stdout, AndroidAppCategory::System, &disabled_set) {
+            for item in
+                parse_pm_list_packages_f(&sys_out.stdout, AndroidAppCategory::System, &disabled_set)
+            {
                 merged.insert(item.package_name.clone(), item);
             }
         }
 
         // User packages take precedence if a system app has been updated into `/data/app` and reported in `-3`
-        for item in parse_pm_list_packages_f(&user_out.stdout, AndroidAppCategory::User, &disabled_set) {
+        for item in
+            parse_pm_list_packages_f(&user_out.stdout, AndroidAppCategory::User, &disabled_set)
+        {
             merged.insert(item.package_name.clone(), item);
         }
 
@@ -135,8 +147,9 @@ impl AppsService {
             "android.intent.category.LAUNCHER",
             package_name.as_str(),
         ];
-        let resolve_out =
-            run_adb_command(&adb_binary, &resolve_args, ADB_APPS_DETAIL_TIMEOUT_MS).await.ok();
+        let resolve_out = run_adb_command(&adb_binary, &resolve_args, ADB_APPS_DETAIL_TIMEOUT_MS)
+            .await
+            .ok();
 
         let mut details = parse_dumpsys_package_details(
             &package_name,
@@ -350,7 +363,9 @@ impl AppsService {
             file_name: file_name.clone(),
             file_path: path_str,
             apk_size_bytes,
-            message: format!("El archivo '{file_name}' se instaló correctamente en el dispositivo."),
+            message: format!(
+                "El archivo '{file_name}' se instaló correctamente en el dispositivo."
+            ),
             raw_output: combined.trim().to_string(),
         })
     }
@@ -475,10 +490,11 @@ impl AppsService {
             "path",
             package_name.as_str(),
         ];
-        let path_out = match run_adb_command(&adb_binary, &path_args, ADB_APPS_DETAIL_TIMEOUT_MS).await {
-            Ok(out) if out.exit_code == Some(0) => out,
-            _ => return Ok(None),
-        };
+        let path_out =
+            match run_adb_command(&adb_binary, &path_args, ADB_APPS_DETAIL_TIMEOUT_MS).await {
+                Ok(out) if out.exit_code == Some(0) => out,
+                _ => return Ok(None),
+            };
 
         let mut apk_paths = Vec::new();
         for line in path_out.stdout.lines() {
@@ -588,7 +604,14 @@ impl AppsService {
 
             if let Some(best_entry) = candidates.first() {
                 let cmd_str = format!("unzip -p '{apk_path}' '{best_entry}' | base64");
-                let extract_args = ["-s", serial.as_str(), "exec-out", "sh", "-c", cmd_str.as_str()];
+                let extract_args = [
+                    "-s",
+                    serial.as_str(),
+                    "exec-out",
+                    "sh",
+                    "-c",
+                    cmd_str.as_str(),
+                ];
                 if let Ok(extract_out) = run_adb_command(&adb_binary, &extract_args, 8_000).await {
                     if extract_out.exit_code == Some(0) {
                         let clean_b64: String = extract_out

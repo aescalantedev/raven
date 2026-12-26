@@ -1,12 +1,11 @@
-use std::time::{SystemTime, UNIX_EPOCH};
 use crate::activity::logger::ActivityLogger;
 use crate::diagnostics::models::SystemDiagnosticsSnapshot;
 use crate::diagnostics::parser::{
-    format_uptime_seconds, parse_battery_dumpsys, parse_df_storage, parse_meminfo,
-    parse_wm_display,
+    format_uptime_seconds, parse_battery_dumpsys, parse_df_storage, parse_meminfo, parse_wm_display,
 };
-use crate::process::external_runner::{run_adb_command, AdbServiceError};
+use crate::process::external_runner::{AdbServiceError, run_adb_command};
 use crate::services::adb_service::AdbService;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const DIAGNOSTICS_TIMEOUT_MS: u64 = 6_000;
 
@@ -60,19 +59,16 @@ impl DiagnosticsService {
 
         // 5. Uptime & Load averages
         let uptime_args = ["-s", serial.as_str(), "shell", "cat", "/proc/uptime"];
-        let (uptime_seconds, uptime_formatted) = run_adb_command(
-            &adb_binary,
-            &uptime_args,
-            DIAGNOSTICS_TIMEOUT_MS,
-        )
-        .await
-        .ok()
-        .and_then(|o| {
-            let first = o.stdout.split_whitespace().next()?.to_string();
-            let secs = first.parse::<f64>().ok()? as u64;
-            Some((Some(secs), Some(format_uptime_seconds(secs))))
-        })
-        .unwrap_or((None, None));
+        let (uptime_seconds, uptime_formatted) =
+            run_adb_command(&adb_binary, &uptime_args, DIAGNOSTICS_TIMEOUT_MS)
+                .await
+                .ok()
+                .and_then(|o| {
+                    let first = o.stdout.split_whitespace().next()?.to_string();
+                    let secs = first.parse::<f64>().ok()? as u64;
+                    Some((Some(secs), Some(format_uptime_seconds(secs))))
+                })
+                .unwrap_or((None, None));
 
         let load_args = ["-s", serial.as_str(), "shell", "cat", "/proc/loadavg"];
         let cpu_load_averages = run_adb_command(&adb_binary, &load_args, DIAGNOSTICS_TIMEOUT_MS)

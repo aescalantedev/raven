@@ -1,12 +1,12 @@
-use std::fs;
-use std::time::{SystemTime, UNIX_EPOCH};
 use crate::activity::logger::ActivityLogger;
 use crate::captures::gallery_store::GalleryStore;
 use crate::captures::models::{MediaCaptureItem, MediaCaptureKind};
 use crate::process::external_runner::{
-    run_adb_command, run_adb_command_bytes, AdbErrorCode, AdbServiceError,
+    AdbErrorCode, AdbServiceError, run_adb_command, run_adb_command_bytes,
 };
 use crate::services::adb_service::AdbService;
+use std::fs;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const SCREENSHOT_TIMEOUT_MS: u64 = 15_000;
 const PNG_MAGIC: [u8; 8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
@@ -38,8 +38,12 @@ impl CapturesService {
 
         // 1. Primary method: `exec-out screencap -p` (fastest, zero remote disk writes)
         let exec_args = ["-s", serial.as_str(), "exec-out", "screencap", "-p"];
-        if let Ok(out) = run_adb_command_bytes(&adb_binary, &exec_args, SCREENSHOT_TIMEOUT_MS).await {
-            if out.exit_code == Some(0) && out.stdout.len() > 1024 && out.stdout.starts_with(&PNG_MAGIC) {
+        if let Ok(out) = run_adb_command_bytes(&adb_binary, &exec_args, SCREENSHOT_TIMEOUT_MS).await
+        {
+            if out.exit_code == Some(0)
+                && out.stdout.len() > 1024
+                && out.stdout.starts_with(&PNG_MAGIC)
+            {
                 png_bytes = out.stdout;
             }
         }
@@ -47,7 +51,14 @@ impl CapturesService {
         // 2. Fallback method: on-device temp capture + adb pull
         if png_bytes.is_empty() {
             let remote_temp = format!("/sdcard/.raven_cap_{}.png", now_ms);
-            let cap_args = ["-s", serial.as_str(), "shell", "screencap", "-p", remote_temp.as_str()];
+            let cap_args = [
+                "-s",
+                serial.as_str(),
+                "shell",
+                "screencap",
+                "-p",
+                remote_temp.as_str(),
+            ];
             let cap_res = run_adb_command(&adb_binary, &cap_args, SCREENSHOT_TIMEOUT_MS).await?;
             if cap_res.exit_code != Some(0) {
                 return Err(AdbServiceError::new(
@@ -68,7 +79,14 @@ impl CapturesService {
             let pull_res = run_adb_command(&adb_binary, &pull_args, SCREENSHOT_TIMEOUT_MS).await;
 
             // Always clean up remote temp
-            let rm_args = ["-s", serial.as_str(), "shell", "rm", "-f", remote_temp.as_str()];
+            let rm_args = [
+                "-s",
+                serial.as_str(),
+                "shell",
+                "rm",
+                "-f",
+                remote_temp.as_str(),
+            ];
             let _ = run_adb_command(&adb_binary, &rm_args, 5_000).await;
 
             if let Ok(pull_out) = pull_res {
@@ -187,7 +205,10 @@ fn format_epoch_date(epoch_ms: u64) -> String {
     let seconds = rem_secs % 60;
 
     let (year, month, day) = days_to_ymd_helper(days);
-    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, month, day, hours, minutes, seconds)
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+        year, month, day, hours, minutes, seconds
+    )
 }
 
 fn days_to_ymd_helper(days: u64) -> (u64, u64, u64) {
@@ -208,7 +229,16 @@ fn days_to_ymd_helper(days: u64) -> (u64, u64, u64) {
     let days_in_months = [
         31,
         if leap { 29 } else { 28 },
-        31, 30, 31, 30, 31, 31, 30, 31, 30, 31,
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
     ];
     for &dim in &days_in_months {
         if d >= dim {

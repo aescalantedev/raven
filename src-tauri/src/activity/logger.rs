@@ -161,7 +161,10 @@ fn chrono_like_format(epoch_ms: u64) -> String {
     let seconds = rem_secs % 60;
 
     let (year, month, day) = days_to_ymd(days);
-    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, month, day, hours, minutes, seconds)
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+        year, month, day, hours, minutes, seconds
+    )
 }
 
 fn days_to_ymd(days: u64) -> (u64, u64, u64) {
@@ -182,7 +185,16 @@ fn days_to_ymd(days: u64) -> (u64, u64, u64) {
     let days_in_months = [
         31,
         if leap { 29 } else { 28 },
-        31, 30, 31, 30, 31, 31, 30, 31, 30, 31,
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
     ];
     for &dim in &days_in_months {
         if d >= dim {

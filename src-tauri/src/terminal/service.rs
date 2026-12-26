@@ -1,9 +1,9 @@
+use crate::activity::logger::ActivityLogger;
+use crate::process::external_runner::{AdbServiceError, resolve_adb_binary, run_adb_command};
+use crate::services::adb_service::AdbService;
+use crate::terminal::validator::{TerminalParsedCommand, validate_and_parse_command};
 use serde::{Deserialize, Serialize};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
-use crate::activity::logger::ActivityLogger;
-use crate::process::external_runner::{resolve_adb_binary, run_adb_command, AdbServiceError};
-use crate::services::adb_service::AdbService;
-use crate::terminal::validator::{validate_and_parse_command, TerminalParsedCommand};
 
 const TERMINAL_TIMEOUT_MS: u64 = 15_000;
 

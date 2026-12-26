@@ -1,23 +1,20 @@
-use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use tauri::ipc::{Channel, InvokeResponseBody};
-use tokio::io::AsyncWriteExt;
-use tokio::sync::{mpsc, watch};
 use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
-use crate::scrcpy::decoder::{
-    H264StreamProcessor, CHANNEL_TAG_STATUS_JSON,
-};
+use crate::scrcpy::decoder::{CHANNEL_TAG_STATUS_JSON, H264StreamProcessor};
 use crate::scrcpy::protocol::{
+    KeyAction, POINTER_ID_GENERIC_FINGER, ScrcpyControlCommand, ScrcpyStreamEvent, TouchAction,
     map_viewer_to_device_position, read_next_stream_event, serialize_control_command,
-    KeyAction, ScrcpyControlCommand, ScrcpyStreamEvent, TouchAction,
-    POINTER_ID_GENERIC_FINGER,
 };
 use crate::scrcpy::server_manager::{ScrcpyServerManager, ScrcpySessionConfig};
 use crate::scrcpy::transport::ScrcpyTransport;
 use crate::scrcpy::version::SCRCPY_SERVER_VERSION;
 use crate::services::adb_parser::validate_serial;
 use crate::services::adb_service::current_epoch_ms;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use tauri::ipc::{Channel, InvokeResponseBody};
+use tokio::io::AsyncWriteExt;
+use tokio::sync::{mpsc, watch};
 
 /// Explicit lifecycle states required by the Phase 3 specification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -151,10 +148,7 @@ impl ScrcpySessionManager {
     }
 
     pub fn get_snapshot(&self) -> ScrcpySessionSnapshot {
-        self.snapshot
-            .lock()
-            .map(|g| g.clone())
-            .unwrap_or_default()
+        self.snapshot.lock().map(|g| g.clone()).unwrap_or_default()
     }
 
     fn update_snapshot<F>(&self, updater: F) -> ScrcpySessionSnapshot
@@ -170,7 +164,10 @@ impl ScrcpySessionManager {
         }
     }
 
-    fn emit_status_over_channel(channel: &Channel<InvokeResponseBody>, snap: &ScrcpySessionSnapshot) {
+    fn emit_status_over_channel(
+        channel: &Channel<InvokeResponseBody>,
+        snap: &ScrcpySessionSnapshot,
+    ) {
         if let Ok(json_bytes) = serde_json::to_vec(snap) {
             let mut buf = Vec::with_capacity(1 + json_bytes.len());
             buf.push(CHANNEL_TAG_STATUS_JSON);
@@ -485,7 +482,10 @@ impl ScrcpySessionManager {
     }
 
     /// Maps and dispatches a `ViewerInputPayload` over the active session's control channel.
-    pub async fn send_viewer_input(&self, input: ViewerInputPayload) -> Result<(), AdbServiceError> {
+    pub async fn send_viewer_input(
+        &self,
+        input: ViewerInputPayload,
+    ) -> Result<(), AdbServiceError> {
         let (control_tx, video_width, video_height) = {
             let active_guard = self.active.lock().map_err(|_| {
                 AdbServiceError::new(
@@ -543,7 +543,13 @@ impl ScrcpySessionManager {
                 };
                 let btn_mask = match action {
                     TouchAction::Up => 0,
-                    _ => if buttons != 0 { buttons } else { 1 },
+                    _ => {
+                        if buttons != 0 {
+                            buttons
+                        } else {
+                            1
+                        }
+                    }
                 };
 
                 vec![ScrcpyControlCommand::Touch {

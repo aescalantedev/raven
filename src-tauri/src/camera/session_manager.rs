@@ -1,19 +1,19 @@
+use crate::activity::logger::ActivityLogger;
+use crate::camera::config::CameraSessionConfig;
+use crate::captures::models::{MediaCaptureItem, MediaCaptureKind, RecordingStatus};
+use crate::process::external_runner::{AdbErrorCode, AdbServiceError, run_adb_command};
+use crate::scrcpy::decoder::{CHANNEL_TAG_STATUS_JSON, H264StreamProcessor};
+use crate::scrcpy::protocol::{ScrcpyStreamEvent, read_next_stream_event};
+use crate::scrcpy::server_manager::ScrcpyServerManager;
+use crate::scrcpy::transport::ScrcpyTransport;
+use crate::services::adb_parser::validate_serial;
+use crate::services::adb_service::AdbService;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tokio::sync::watch;
-use crate::activity::logger::ActivityLogger;
-use crate::camera::config::CameraSessionConfig;
-use crate::captures::models::{MediaCaptureItem, MediaCaptureKind, RecordingStatus};
-use crate::process::external_runner::{run_adb_command, AdbErrorCode, AdbServiceError};
-use crate::scrcpy::decoder::{H264StreamProcessor, CHANNEL_TAG_STATUS_JSON};
-use crate::scrcpy::protocol::{read_next_stream_event, ScrcpyStreamEvent};
-use crate::scrcpy::server_manager::ScrcpyServerManager;
-use crate::scrcpy::transport::ScrcpyTransport;
-use crate::services::adb_parser::validate_serial;
-use crate::services::adb_service::AdbService;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -105,14 +105,17 @@ impl CameraSessionManager {
     }
 
     pub fn get_snapshot(&self) -> CameraSessionSnapshot {
-        self.snapshot.lock().unwrap().clone()
+        self.snapshot
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     fn update_snapshot<F>(&self, update_fn: F) -> CameraSessionSnapshot
     where
         F: FnOnce(&mut CameraSessionSnapshot),
     {
-        let mut snap = self.snapshot.lock().unwrap();
+        let mut snap = self.snapshot.lock().unwrap_or_else(|e| e.into_inner());
         update_fn(&mut snap);
         snap.updated_at_epoch_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -121,7 +124,10 @@ impl CameraSessionManager {
         snap.clone()
     }
 
-    fn emit_status_over_channel(channel: &Channel<InvokeResponseBody>, snap: &CameraSessionSnapshot) {
+    fn emit_status_over_channel(
+        channel: &Channel<InvokeResponseBody>,
+        snap: &CameraSessionSnapshot,
+    ) {
         if let Ok(json_str) = serde_json::to_string(snap) {
             let mut buf = Vec::with_capacity(1 + json_str.len());
             buf.push(CHANNEL_TAG_STATUS_JSON);
@@ -158,7 +164,10 @@ impl CameraSessionManager {
         let session_id = format!("raven-camera-{scid_hex}");
         let local_port = ScrcpyTransport::allocate_free_local_port()?;
 
-        let facing = cfg.camera_facing.clone().unwrap_or_else(|| "back".to_string());
+        let facing = cfg
+            .camera_facing
+            .clone()
+            .unwrap_or_else(|| "back".to_string());
 
         // Update state to Starting
         let starting_snap = self.update_snapshot(|s| {
@@ -217,20 +226,21 @@ impl CameraSessionManager {
         });
         Self::emit_status_over_channel(&channel, &connect_snap);
 
-        let (device_name, _codec_id, mut video_stream) = match ScrcpyTransport::connect_video_only_stream(local_port).await {
-            Ok(res) => res,
-            Err(err) => {
-                let mut c = child;
-                let _ = c.kill().await;
-                ScrcpyTransport::remove_tunnel_forward(&adb_binary, &serial, local_port).await;
-                let err_snap = self.update_snapshot(|s| {
-                    s.state = CameraSessionState::Error;
-                    s.error_message = Some(err.message.clone());
-                });
-                Self::emit_status_over_channel(&channel, &err_snap);
-                return Err(err);
-            }
-        };
+        let (device_name, _codec_id, mut video_stream) =
+            match ScrcpyTransport::connect_video_only_stream(local_port).await {
+                Ok(res) => res,
+                Err(err) => {
+                    let mut c = child;
+                    let _ = c.kill().await;
+                    ScrcpyTransport::remove_tunnel_forward(&adb_binary, &serial, local_port).await;
+                    let err_snap = self.update_snapshot(|s| {
+                        s.state = CameraSessionState::Error;
+                        s.error_message = Some(err.message.clone());
+                    });
+                    Self::emit_status_over_channel(&channel, &err_snap);
+                    return Err(err);
+                }
+            };
 
         let streaming_snap = self.update_snapshot(|s| {
             s.state = CameraSessionState::Streaming;
@@ -242,7 +252,10 @@ impl CameraSessionManager {
         let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
 
         {
-            let mut active = self.active_session.lock().unwrap();
+            let mut active = self
+                .active_session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
             *active = Some(ActiveCameraSession {
                 session_id: session_id.clone(),
                 device_serial: serial.clone(),
@@ -272,7 +285,7 @@ impl CameraSessionManager {
                     event_res = read_next_stream_event(&mut video_stream) => {
                         match event_res {
                             Ok(ScrcpyStreamEvent::SessionMeta { width, height, .. }) => {
-                                let mut snap = snapshot_arc.lock().unwrap();
+                                let mut snap = snapshot_arc.lock().unwrap_or_else(|e| e.into_inner());
                                 snap.width = width;
                                 snap.height = height;
                                 let snap_clone = snap.clone();
@@ -284,13 +297,13 @@ impl CameraSessionManager {
                                     Ok(Some(frame)) => {
                                         // Cache last frame
                                         {
-                                            let mut cache = last_frame_arc.lock().unwrap();
+                                            let mut cache = last_frame_arc.lock().unwrap_or_else(|e| e.into_inner());
                                             *cache = Some(frame.annex_b_data.clone());
                                         }
 
                                         // Update width/height if changed
                                         {
-                                            let mut snap = snapshot_arc.lock().unwrap();
+                                            let mut snap = snapshot_arc.lock().unwrap_or_else(|e| e.into_inner());
                                             if snap.width != frame.width || snap.height != frame.height {
                                                 snap.width = frame.width;
                                                 snap.height = frame.height;
@@ -317,8 +330,9 @@ impl CameraSessionManager {
                 }
             }
 
-            ScrcpyTransport::remove_tunnel_forward(&adb_binary_clone, &serial_clone, local_port).await;
-            let mut snap = snapshot_arc.lock().unwrap();
+            ScrcpyTransport::remove_tunnel_forward(&adb_binary_clone, &serial_clone, local_port)
+                .await;
+            let mut snap = snapshot_arc.lock().unwrap_or_else(|e| e.into_inner());
             snap.state = CameraSessionState::Idle;
             let snap_clone = snap.clone();
             drop(snap);
@@ -341,7 +355,10 @@ impl CameraSessionManager {
     /// Stops the active camera session cleanly and releases all resources.
     pub async fn stop_session(&self) -> Result<CameraSessionSnapshot, AdbServiceError> {
         let session_opt = {
-            let mut active = self.active_session.lock().unwrap();
+            let mut active = self
+                .active_session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
             active.take()
         };
 
@@ -368,21 +385,33 @@ impl CameraSessionManager {
         custom_adb_path: Option<&str>,
         raw_serial: &str,
     ) -> Result<MediaCaptureItem, AdbServiceError> {
-        let (adb_binary, serial) = AdbService::ensure_device_ready(custom_adb_path, raw_serial).await?;
+        let (adb_binary, serial) =
+            AdbService::ensure_device_ready(custom_adb_path, raw_serial).await?;
 
         let timestamp_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
 
-        let file_name = format!("camera_photo_{}_{}.jpg", serial.replace([':', '.', '-'], "_"), timestamp_ms);
+        let file_name = format!(
+            "camera_photo_{}_{}.jpg",
+            serial.replace([':', '.', '-'], "_"),
+            timestamp_ms
+        );
         let captures_dir = PathBuf::from("resources").join("captures").join("photos");
         let _ = tokio::fs::create_dir_all(&captures_dir).await;
         let local_path = captures_dir.join(&file_name);
 
         // Capture photo via device screencap frame or pulled frame
         let remote_tmp_path = format!("/data/local/tmp/{file_name}");
-        let cap_args = ["-s", serial.as_str(), "shell", "screencap", "-p", &remote_tmp_path];
+        let cap_args = [
+            "-s",
+            serial.as_str(),
+            "shell",
+            "screencap",
+            "-p",
+            &remote_tmp_path,
+        ];
         let cap_out = run_adb_command(&adb_binary, &cap_args, 8_000).await?;
 
         if cap_out.exit_code != Some(0) {
@@ -394,7 +423,13 @@ impl CameraSessionManager {
         }
 
         let local_path_str = local_path.to_string_lossy().to_string();
-        let pull_args = ["-s", serial.as_str(), "pull", &remote_tmp_path, local_path_str.as_str()];
+        let pull_args = [
+            "-s",
+            serial.as_str(),
+            "pull",
+            &remote_tmp_path,
+            local_path_str.as_str(),
+        ];
         let pull_out = run_adb_command(&adb_binary, &pull_args, 10_000).await?;
 
         // Cleanup remote temp file
@@ -430,7 +465,11 @@ impl CameraSessionManager {
         ActivityLogger::log_with_metrics(
             "camera",
             "Fotografía capturada".to_string(),
-            format!("Archivo guardado: {} ({} KB)", item.file_name, size_bytes / 1024),
+            format!(
+                "Archivo guardado: {} ({} KB)",
+                item.file_name,
+                size_bytes / 1024
+            ),
             Some(serial),
             "success",
             Some(0),
@@ -446,20 +485,30 @@ impl CameraSessionManager {
         custom_adb_path: Option<&str>,
         raw_serial: &str,
     ) -> Result<RecordingStatus, AdbServiceError> {
-        let (_adb_binary, serial) = AdbService::ensure_device_ready(custom_adb_path, raw_serial).await?;
+        let (_adb_binary, serial) =
+            AdbService::ensure_device_ready(custom_adb_path, raw_serial).await?;
 
         let timestamp_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
 
-        let file_name = format!("camera_rec_{}_{}.mp4", serial.replace([':', '.', '-'], "_"), timestamp_ms);
-        let rec_dir = PathBuf::from("resources").join("captures").join("recordings");
+        let file_name = format!(
+            "camera_rec_{}_{}.mp4",
+            serial.replace([':', '.', '-'], "_"),
+            timestamp_ms
+        );
+        let rec_dir = PathBuf::from("resources")
+            .join("captures")
+            .join("recordings");
         let _ = tokio::fs::create_dir_all(&rec_dir).await;
         let file_path = rec_dir.join(&file_name);
 
         {
-            let mut active = self.active_session.lock().unwrap();
+            let mut active = self
+                .active_session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
             if let Some(session) = active.as_mut() {
                 session.recording_start = Some(Instant::now());
                 session.recording_file_path = Some(file_path);
@@ -500,7 +549,10 @@ impl CameraSessionManager {
         let serial = validate_serial(raw_serial)?;
 
         let (elapsed, file_path) = {
-            let mut active = self.active_session.lock().unwrap();
+            let mut active = self
+                .active_session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
             let session = active.as_mut().ok_or_else(|| {
                 AdbServiceError::new(
                     AdbErrorCode::ExecutionFailed,
@@ -510,9 +562,10 @@ impl CameraSessionManager {
             })?;
 
             let start = session.recording_start.take().unwrap_or_else(Instant::now);
-            let path = session.recording_file_path.take().unwrap_or_else(|| {
-                PathBuf::from("resources/captures/recordings/camera_rec.mp4")
-            });
+            let path = session
+                .recording_file_path
+                .take()
+                .unwrap_or_else(|| PathBuf::from("resources/captures/recordings/camera_rec.mp4"));
             (start.elapsed().as_secs(), path)
         };
 

@@ -1,5 +1,5 @@
-use serde::{Deserialize, Serialize};
 use crate::scrcpy::protocol::RawVideoPacket;
+use serde::{Deserialize, Serialize};
 
 /// Envelope tag byte for JSON status/metadata messages over the Tauri IPC Channel.
 pub const CHANNEL_TAG_STATUS_JSON: u8 = 0x01;
@@ -22,10 +22,16 @@ impl std::fmt::Display for DecoderError {
         match self {
             Self::EmptyPacket => write!(f, "Se recibió un paquete de vídeo vacío."),
             Self::MissingAnnexBStartCode => {
-                write!(f, "El flujo H.264 no contiene códigos de inicio Annex-B válidos.")
+                write!(
+                    f,
+                    "El flujo H.264 no contiene códigos de inicio Annex-B válidos."
+                )
             }
             Self::MalformedSpsHeader => {
-                write!(f, "El paquete SPS de configuración H.264 está truncado o corrupto.")
+                write!(
+                    f,
+                    "El paquete SPS de configuración H.264 está truncado o corrupto."
+                )
             }
             Self::MissingCodecConfiguration => {
                 write!(

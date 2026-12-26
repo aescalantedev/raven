@@ -1,13 +1,13 @@
-use serde::{Deserialize, Serialize};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use crate::process::external_runner::{
-    resolve_adb_binary, run_adb_command, AdbErrorCode, AdbServiceError, BinaryResolutionStrategy,
+    AdbErrorCode, AdbServiceError, BinaryResolutionStrategy, resolve_adb_binary, run_adb_command,
 };
 use crate::services::adb_parser::{
-    build_device_details, parse_adb_devices_l, parse_adb_mdns_services, parse_adb_version,
-    validate_ip_port_endpoint, validate_pairing_code, validate_serial, AdbDeviceDetails,
-    AdbDeviceListItem, AdbDeviceState, MdnsServiceKind,
+    AdbDeviceDetails, AdbDeviceListItem, AdbDeviceState, MdnsServiceKind, build_device_details,
+    parse_adb_devices_l, parse_adb_mdns_services, parse_adb_version, validate_ip_port_endpoint,
+    validate_pairing_code, validate_serial,
 };
+use serde::{Deserialize, Serialize};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const ADB_VERSION_TIMEOUT_MS: u64 = 4_000;
 const ADB_LIST_TIMEOUT_MS: u64 = 6_000;
@@ -227,7 +227,9 @@ impl AdbService {
             AdbDeviceState::Unknown(ref state_label) => {
                 return Err(AdbServiceError::new(
                     AdbErrorCode::ExecutionFailed,
-                    format!("El dispositivo se encuentra en un estado no operativo: {state_label}."),
+                    format!(
+                        "El dispositivo se encuentra en un estado no operativo: {state_label}."
+                    ),
                     None,
                 ));
             }
@@ -436,9 +438,7 @@ impl AdbService {
         // Find exact match for QR `service_name` or any active `_adb-tls-pairing._tcp` service on LAN
         let pairing_target = services
             .iter()
-            .find(|s| {
-                s.service_kind == MdnsServiceKind::Pairing && s.instance_name == service_name
-            })
+            .find(|s| s.service_kind == MdnsServiceKind::Pairing && s.instance_name == service_name)
             .or_else(|| {
                 services
                     .iter()
@@ -536,7 +536,14 @@ impl AdbService {
             "wifi_on" => vec!["-s", serial.as_str(), "shell", "svc", "wifi", "enable"],
             "wifi_off" => vec!["-s", serial.as_str(), "shell", "svc", "wifi", "disable"],
             "bluetooth_on" => vec!["-s", serial.as_str(), "shell", "svc", "bluetooth", "enable"],
-            "bluetooth_off" => vec!["-s", serial.as_str(), "shell", "svc", "bluetooth", "disable"],
+            "bluetooth_off" => vec![
+                "-s",
+                serial.as_str(),
+                "shell",
+                "svc",
+                "bluetooth",
+                "disable",
+            ],
             "dnd_on" => vec![
                 "-s",
                 serial.as_str(),

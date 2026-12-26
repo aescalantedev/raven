@@ -1,9 +1,9 @@
-use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncRead, AsyncReadExt};
 use crate::scrcpy::version::{
     CODEC_ID_H264, DEVICE_NAME_FIELD_LENGTH, INJECT_TEXT_MAX_BYTES, MAX_VIDEO_PACKET_SIZE,
     PACKET_FLAG_CONFIG, PACKET_FLAG_KEY_FRAME, PACKET_FLAG_SESSION, PACKET_PTS_MASK,
 };
+use serde::{Deserialize, Serialize};
+use tokio::io::{AsyncRead, AsyncReadExt};
 
 /// Errors produced by the binary protocol framing or control message serializer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,16 +23,25 @@ impl std::fmt::Display for ProtocolError {
         match self {
             Self::UnexpectedEof(ctx) => write!(f, "Conexión cerrada inesperadamente ({ctx})."),
             Self::InvalidDummyByte(b) => {
-                write!(f, "Byte inicial de túnel inválido: 0x{b:02x} (se esperaba 0x00).")
+                write!(
+                    f,
+                    "Byte inicial de túnel inválido: 0x{b:02x} (se esperaba 0x00)."
+                )
             }
             Self::UnsupportedCodec(id) => {
                 write!(f, "Códec de vídeo no soportado por el visor: 0x{id:08x}.")
             }
             Self::InvalidSessionDimensions { width, height } => {
-                write!(f, "Dimensiones de vídeo inválidas reportadas por el servidor: {width}x{height}.")
+                write!(
+                    f,
+                    "Dimensiones de vídeo inválidas reportadas por el servidor: {width}x{height}."
+                )
             }
             Self::PacketTooLarge(size) => {
-                write!(f, "El tamaño del paquete ({size} bytes) excede el límite de seguridad.")
+                write!(
+                    f,
+                    "El tamaño del paquete ({size} bytes) excede el límite de seguridad."
+                )
             }
             Self::InvalidControlInput(msg) => write!(f, "Entrada de control inválida: {msg}"),
             Self::IoError(msg) => write!(f, "Error de lectura/escritura en protocolo: {msg}"),
@@ -92,7 +101,10 @@ pub async fn read_device_meta<R: AsyncRead + Unpin>(
         }
     })?;
 
-    let end = buf.iter().position(|&b| b == 0).unwrap_or(DEVICE_NAME_FIELD_LENGTH);
+    let end = buf
+        .iter()
+        .position(|&b| b == 0)
+        .unwrap_or(DEVICE_NAME_FIELD_LENGTH);
     Ok(String::from_utf8_lossy(&buf[..end]).trim().to_string())
 }
 
@@ -442,17 +454,19 @@ pub fn serialize_control_command(cmd: &ScrcpyControlCommand) -> Result<Vec<u8>, 
             buf.extend_from_slice(slice);
             Ok(buf)
         }
-        ScrcpyControlCommand::BackOrScreenOn { action } => {
-            Ok(vec![CONTROL_TYPE_BACK_OR_SCREEN_ON, action.as_android_byte()])
-        }
+        ScrcpyControlCommand::BackOrScreenOn { action } => Ok(vec![
+            CONTROL_TYPE_BACK_OR_SCREEN_ON,
+            action.as_android_byte(),
+        ]),
         ScrcpyControlCommand::ExpandNotificationPanel => {
             Ok(vec![CONTROL_TYPE_EXPAND_NOTIFICATION_PANEL])
         }
         ScrcpyControlCommand::ExpandSettingsPanel => Ok(vec![CONTROL_TYPE_EXPAND_SETTINGS_PANEL]),
         ScrcpyControlCommand::CollapsePanels => Ok(vec![CONTROL_TYPE_COLLAPSE_PANELS]),
-        ScrcpyControlCommand::SetDisplayPower { on } => {
-            Ok(vec![CONTROL_TYPE_SET_DISPLAY_POWER, if *on { 1 } else { 0 }])
-        }
+        ScrcpyControlCommand::SetDisplayPower { on } => Ok(vec![
+            CONTROL_TYPE_SET_DISPLAY_POWER,
+            if *on { 1 } else { 0 },
+        ]),
         ScrcpyControlCommand::RotateDevice => Ok(vec![CONTROL_TYPE_ROTATE_DEVICE]),
         ScrcpyControlCommand::ResetVideo => Ok(vec![CONTROL_TYPE_RESET_VIDEO]),
     }

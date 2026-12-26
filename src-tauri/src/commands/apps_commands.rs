@@ -1,4 +1,3 @@
-use tauri::State;
 use crate::apps::parser::{
     AndroidPackageDetails, AndroidPackageSummary, ApkInstallResult, PackageStateChangeResult,
     UninstallMode, UninstallPackageResult,
@@ -7,6 +6,7 @@ use crate::apps::service::AppsService;
 use crate::files::service::FilesService;
 use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
 use crate::state::app_state::AppState;
+use tauri::State;
 
 fn resolve_adb_and_serial(
     state: &AppState,

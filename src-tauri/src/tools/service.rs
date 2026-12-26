@@ -1,8 +1,8 @@
+use crate::activity::logger::ActivityLogger;
+use crate::process::external_runner::{AdbErrorCode, AdbServiceError, run_adb_command};
+use crate::services::adb_service::AdbService;
 use serde::{Deserialize, Serialize};
 use std::time::Instant;
-use crate::activity::logger::ActivityLogger;
-use crate::process::external_runner::{run_adb_command, AdbErrorCode, AdbServiceError};
-use crate::services::adb_service::AdbService;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -78,10 +78,7 @@ impl ToolsService {
                 "android.settings.APPLICATION_DEVELOPMENT_SETTINGS",
                 "Opciones de desarrollador",
             ),
-            SettingsTarget::Display => (
-                "android.settings.DISPLAY_SETTINGS",
-                "Ajustes de pantalla",
-            ),
+            SettingsTarget::Display => ("android.settings.DISPLAY_SETTINGS", "Ajustes de pantalla"),
             SettingsTarget::Applications => (
                 "android.settings.APPLICATION_SETTINGS",
                 "Ajustes de aplicaciones",
@@ -93,7 +90,15 @@ impl ToolsService {
             SettingsTarget::Wifi => ("android.settings.WIFI_SETTINGS", "Ajustes de Wi-Fi"),
         };
 
-        let args = ["-s", serial.as_str(), "shell", "am", "start", "-a", action_intent];
+        let args = [
+            "-s",
+            serial.as_str(),
+            "shell",
+            "am",
+            "start",
+            "-a",
+            action_intent,
+        ];
         let out = run_adb_command(&adb_binary, &args, 6_000).await?;
         let duration = start.elapsed().as_millis() as u64;
 
@@ -361,7 +366,9 @@ impl ToolsService {
 
         Ok(JunkCleanResult {
             cleaned_items: count,
-            message: format!("Limpieza completada. {count} instaladores APK y archivos temporales eliminados."),
+            message: format!(
+                "Limpieza completada. {count} instaladores APK y archivos temporales eliminados."
+            ),
             duration_ms: duration,
         })
     }

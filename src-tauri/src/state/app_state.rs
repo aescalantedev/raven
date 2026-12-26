@@ -1,11 +1,11 @@
-use serde::{Deserialize, Serialize};
-use std::fs;
-use std::path::PathBuf;
-use std::sync::Mutex;
 use crate::camera::session_manager::CameraSessionManager;
 use crate::files::service::FileTransferCancelHandle;
 use crate::process::external_runner::{BinaryResolutionStrategy, ProcessSubsystemSummary};
 use crate::scrcpy::session_manager::ScrcpySessionManager;
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Mutex;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

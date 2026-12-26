@@ -1,3 +1,11 @@
+use crate::files::parser::{
+    AndroidDirectoryListing, AndroidPathMetadata, FileTransferDirection, FileTransferProgress,
+    FileTransferState, FsEntryKind, LocalDirectoryListing, LocalFsEntry, LocalQuickFolder,
+    join_android_path, parent_android_path, parse_android_ls_la, posix_single_quote,
+    validate_android_mutable_target, validate_android_path, validate_entry_name,
+};
+use crate::process::external_runner::{AdbErrorCode, AdbServiceError, run_adb_command};
+use crate::services::adb_service::AdbService;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -7,14 +15,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::ipc::Channel;
 use tokio::process::Command;
 use tokio::sync::watch;
-use crate::files::parser::{
-    join_android_path, parent_android_path, parse_android_ls_la, posix_single_quote,
-    validate_android_mutable_target, validate_android_path, validate_entry_name,
-    AndroidDirectoryListing, AndroidPathMetadata, FileTransferDirection, FileTransferProgress,
-    FileTransferState, FsEntryKind, LocalDirectoryListing, LocalFsEntry, LocalQuickFolder,
-};
-use crate::process::external_runner::{run_adb_command, AdbErrorCode, AdbServiceError};
-use crate::services::adb_service::AdbService;
 
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -79,15 +79,18 @@ impl FilesService {
         };
         let quoted_dir = posix_single_quote(&target_dir_for_ls);
 
-        let ls_args = ["-s", serial.as_str(), "shell", "ls", "-la", quoted_dir.as_str()];
+        let ls_args = [
+            "-s",
+            serial.as_str(),
+            "shell",
+            "ls",
+            "-la",
+            quoted_dir.as_str(),
+        ];
         let out = run_adb_command(&adb_binary, &ls_args, ADB_FS_LIST_TIMEOUT_MS).await?;
 
-        let entries = parse_android_ls_la(
-            &normalized_path,
-            &out.stdout,
-            &out.stderr,
-            out.exit_code,
-        )?;
+        let entries =
+            parse_android_ls_la(&normalized_path, &out.stdout, &out.stderr, out.exit_code)?;
 
         Ok(AndroidDirectoryListing {
             parent_path: parent_android_path(&normalized_path),
@@ -150,13 +153,9 @@ impl FilesService {
             .and_then(|s| s.trim().parse::<u64>().ok())
             .unwrap_or(0);
         let permissions = parts.get(2).copied().unwrap_or("----------").to_string();
-        let modified_at = parts.get(3).map(|s| {
-            s.trim()
-                .split('.')
-                .next()
-                .unwrap_or(s.trim())
-                .to_string()
-        });
+        let modified_at = parts
+            .get(3)
+            .map(|s| s.trim().split('.').next().unwrap_or(s.trim()).to_string());
 
         let name = normalized_path
             .rsplit('/')
@@ -195,11 +194,20 @@ impl FilesService {
         }
 
         let quoted = posix_single_quote(&target_path);
-        let mkdir_args = ["-s", serial.as_str(), "shell", "mkdir", "-p", quoted.as_str()];
+        let mkdir_args = [
+            "-s",
+            serial.as_str(),
+            "shell",
+            "mkdir",
+            "-p",
+            quoted.as_str(),
+        ];
         let out = run_adb_command(&adb_binary, &mkdir_args, ADB_FS_OP_TIMEOUT_MS).await?;
         let combined = format!("{}\n{}", out.stdout, out.stderr);
 
-        if out.exit_code != Some(0) || !Self::android_path_exists(&adb_binary, &serial, &target_path).await {
+        if out.exit_code != Some(0)
+            || !Self::android_path_exists(&adb_binary, &serial, &target_path).await
+        {
             return Err(AdbServiceError::new(
                 AdbErrorCode::PermissionDenied,
                 format!("No se pudo crear la carpeta '{target_path}'."),
@@ -257,7 +265,9 @@ impl FilesService {
         let out = run_adb_command(&adb_binary, &mv_args, ADB_FS_OP_TIMEOUT_MS).await?;
         let combined = format!("{}\n{}", out.stdout, out.stderr);
 
-        if out.exit_code != Some(0) || !Self::android_path_exists(&adb_binary, &serial, &target_path).await {
+        if out.exit_code != Some(0)
+            || !Self::android_path_exists(&adb_binary, &serial, &target_path).await
+        {
             return Err(AdbServiceError::new(
                 AdbErrorCode::PermissionDenied,
                 format!("No se pudo renombrar el elemento a '{new_name}'."),
@@ -311,7 +321,9 @@ impl FilesService {
             ));
         }
 
-        if out.exit_code != Some(0) || Self::android_path_exists(&adb_binary, &serial, &target_path).await {
+        if out.exit_code != Some(0)
+            || Self::android_path_exists(&adb_binary, &serial, &target_path).await
+        {
             return Err(AdbServiceError::new(
                 AdbErrorCode::PermissionDenied,
                 format!("No se pudo eliminar '{target_path}' con los permisos actuales."),
@@ -597,7 +609,9 @@ impl FilesService {
     }
 
     /// Lists a local PC directory and resolves standard Windows user folders (`Descargas`, `Documentos`, etc.).
-    pub fn list_local_directory(raw_path: Option<&str>) -> Result<LocalDirectoryListing, AdbServiceError> {
+    pub fn list_local_directory(
+        raw_path: Option<&str>,
+    ) -> Result<LocalDirectoryListing, AdbServiceError> {
         let quick_folders = Self::resolve_local_quick_folders();
 
         let target_dir = match raw_path.map(str::trim).filter(|s| !s.is_empty()) {
@@ -670,9 +684,7 @@ impl FilesService {
                 .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
         });
 
-        let parent_path = target_dir
-            .parent()
-            .map(|p| p.to_string_lossy().to_string());
+        let parent_path = target_dir.parent().map(|p| p.to_string_lossy().to_string());
 
         Ok(LocalDirectoryListing {
             current_path: target_dir.to_string_lossy().to_string(),
@@ -714,7 +726,9 @@ impl FilesService {
         let quoted = posix_single_quote(normalized_path);
         let args = ["-s", serial, "shell", "ls", "-d", quoted.as_str()];
         match run_adb_command(adb_binary, &args, 4_000).await {
-            Ok(out) => out.exit_code == Some(0) && !out.stderr.to_lowercase().contains("no such file"),
+            Ok(out) => {
+                out.exit_code == Some(0) && !out.stderr.to_lowercase().contains("no such file")
+            }
             Err(_) => false,
         }
     }

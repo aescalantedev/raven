@@ -1,10 +1,10 @@
-use tauri::State;
 use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
 use crate::state::app_state::AppState;
 use crate::tools::service::{
     DeviceRebootMode, JunkCleanResult, LogcatDumpResult, MediaRescueScanResult, SettingsTarget,
     ToolActionResult, ToolsService,
 };
+use tauri::State;
 
 fn resolve_adb_and_serial(
     state: &AppState,

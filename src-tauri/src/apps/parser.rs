@@ -1,6 +1,6 @@
+use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
 
 /// Category of an installed Android package.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,7 +93,11 @@ pub fn validate_package_name(raw: &str) -> Result<String, AdbServiceError> {
         ));
     }
 
-    if trimmed.starts_with('-') || trimmed.starts_with('.') || trimmed.ends_with('.') || trimmed.contains("..") {
+    if trimmed.starts_with('-')
+        || trimmed.starts_with('.')
+        || trimmed.ends_with('.')
+        || trimmed.contains("..")
+    {
         return Err(AdbServiceError::new(
             AdbErrorCode::InvalidPackageName,
             "El identificador del paquete tiene un formato no permitido.",
@@ -133,7 +137,11 @@ pub fn resolve_display_name_and_brand(package_name: &str) -> (String, bool, Opti
             false,
             Some("whatsapp".to_string()),
         ),
-        "com.instagram.android" => ("Instagram".to_string(), false, Some("instagram".to_string())),
+        "com.instagram.android" => (
+            "Instagram".to_string(),
+            false,
+            Some("instagram".to_string()),
+        ),
         "com.google.android.youtube" => ("YouTube".to_string(), false, Some("youtube".to_string())),
         "com.google.android.apps.youtube.music" => (
             "YouTube Music".to_string(),
@@ -147,7 +155,11 @@ pub fn resolve_display_name_and_brand(package_name: &str) -> (String, bool, Opti
             false,
             Some("playstore".to_string()),
         ),
-        "com.twitter.android" => ("X (Twitter)".to_string(), false, Some("twitter".to_string())),
+        "com.twitter.android" => (
+            "X (Twitter)".to_string(),
+            false,
+            Some("twitter".to_string()),
+        ),
         "com.snapchat.android" => ("Snapchat".to_string(), false, Some("snapchat".to_string())),
         "com.linkedin.android" => ("LinkedIn".to_string(), false, Some("linkedin".to_string())),
         "com.duckduckgo.mobile.android" => (
@@ -173,20 +185,26 @@ pub fn resolve_display_name_and_brand(package_name: &str) -> (String, bool, Opti
             false,
             Some("zoho".to_string()),
         ),
-        "com.oneandone.ciso.mobile.app.android" => (
-            "1&1 IONOS".to_string(),
-            false,
-            Some("ionos".to_string()),
-        ),
+        "com.oneandone.ciso.mobile.app.android" => {
+            ("1&1 IONOS".to_string(), false, Some("ionos".to_string()))
+        }
         "com.virtunum.android" => ("Virtunum".to_string(), false, Some("virtunum".to_string())),
         "org.telegram.messenger" => ("Telegram".to_string(), false, Some("telegram".to_string())),
         "com.zhiliaoapp.musically" => ("TikTok".to_string(), false, Some("tiktok".to_string())),
         "com.facebook.katana" => ("Facebook".to_string(), false, Some("facebook".to_string())),
-        "com.facebook.orca" => ("Messenger".to_string(), false, Some("messenger".to_string())),
+        "com.facebook.orca" => (
+            "Messenger".to_string(),
+            false,
+            Some("messenger".to_string()),
+        ),
         "com.netflix.mediaclient" => ("Netflix".to_string(), false, Some("netflix".to_string())),
         "com.reddit.frontpage" => ("Reddit".to_string(), false, Some("reddit".to_string())),
         "com.discord" => ("Discord".to_string(), false, Some("discord".to_string())),
-        "com.pinterest" => ("Pinterest".to_string(), false, Some("pinterest".to_string())),
+        "com.pinterest" => (
+            "Pinterest".to_string(),
+            false,
+            Some("pinterest".to_string()),
+        ),
         "com.google.android.gm" => ("Gmail".to_string(), false, None),
         "com.google.android.apps.maps" => ("Google Maps".to_string(), false, None),
         "com.google.android.apps.photos" => ("Google Fotos".to_string(), false, None),
@@ -206,8 +224,8 @@ pub fn resolve_display_name_and_brand(package_name: &str) -> (String, bool, Opti
 
 fn humanize_package_identifier(package_name: &str) -> String {
     let generic_noise = [
-        "com", "org", "net", "io", "app", "apps", "android", "google", "client", "mobile",
-        "chat", "phone", "release", "free", "global", "lite", "dev", "prod",
+        "com", "org", "net", "io", "app", "apps", "android", "google", "client", "mobile", "chat",
+        "phone", "release", "free", "global", "lite", "dev", "prod",
     ];
     let segments: Vec<&str> = package_name.split('.').collect();
     let meaningful: Vec<&str> = segments
@@ -269,8 +287,7 @@ pub fn parse_pm_list_packages_f(
             continue;
         }
 
-        let (display_name, is_inferred_name, brand_hint) =
-            resolve_display_name_and_brand(pkg_name);
+        let (display_name, is_inferred_name, brand_hint) = resolve_display_name_and_brand(pkg_name);
         let enabled = !disabled_set.contains(pkg_name);
 
         items.push(AndroidPackageSummary {
@@ -502,8 +519,7 @@ pub fn classify_apk_install_output(
         ));
     }
 
-    if upper.contains("INSTALL_FAILED_USER_RESTRICTED")
-        || upper.contains("INSTALL_FAILED_ABORTED")
+    if upper.contains("INSTALL_FAILED_USER_RESTRICTED") || upper.contains("INSTALL_FAILED_ABORTED")
     {
         return Err(AdbServiceError::new(
             AdbErrorCode::PermissionDenied,
@@ -552,8 +568,7 @@ pub fn classify_uninstall_output(
     }
 
     let upper = combined_output.to_uppercase();
-    if upper.contains("DELETE_FAILED_INTERNAL_ERROR")
-        || upper.contains("DELETE_FAILED_SYSTEM_APP")
+    if upper.contains("DELETE_FAILED_INTERNAL_ERROR") || upper.contains("DELETE_FAILED_SYSTEM_APP")
     {
         return Err(AdbServiceError::new(
             AdbErrorCode::UninstallRestricted,
@@ -576,7 +591,9 @@ pub fn classify_uninstall_output(
     if upper.contains("UNKNOWN PACKAGE") || upper.contains("NOT INSTALLED FOR 0") {
         return Err(AdbServiceError::new(
             AdbErrorCode::PackageNotFound,
-            format!("El paquete '{package_name}' no se encuentra instalado para el usuario actual."),
+            format!(
+                "El paquete '{package_name}' no se encuentra instalado para el usuario actual."
+            ),
             Some(combined_output.trim().to_string()),
         ));
     }
@@ -662,7 +679,10 @@ Packages:
         assert_eq!(details.version_code.as_deref(), Some("242078000"));
         assert_eq!(details.category, AndroidAppCategory::User);
         assert!(details.enabled);
-        assert_eq!(details.launcher_activity.as_deref(), Some("com.whatsapp/.Main"));
+        assert_eq!(
+            details.launcher_activity.as_deref(),
+            Some("com.whatsapp/.Main")
+        );
         assert_eq!(details.apk_size_bytes, Some(142_606_336));
     }
 
@@ -675,11 +695,9 @@ Packages:
         .unwrap_err();
         assert_eq!(abi_err.code, AdbErrorCode::ApkIncompatible);
 
-        let storage_err = classify_apk_install_output(
-            "Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]",
-            Some(1),
-        )
-        .unwrap_err();
+        let storage_err =
+            classify_apk_install_output("Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]", Some(1))
+                .unwrap_err();
         assert_eq!(storage_err.code, AdbErrorCode::InsufficientStorage);
 
         let sys_uninstall_err = classify_uninstall_output(
@@ -706,10 +724,18 @@ Packages:
         let cases = [
             ("com.snapchat.android", "Snapchat", Some("snapchat")),
             ("com.twitter.android", "X (Twitter)", Some("twitter")),
-            ("com.duckduckgo.mobile.android", "DuckDuckGo", Some("duckduckgo")),
+            (
+                "com.duckduckgo.mobile.android",
+                "DuckDuckGo",
+                Some("duckduckgo"),
+            ),
             ("com.linkedin.android", "LinkedIn", Some("linkedin")),
             ("ai.qwenlm.chat.android", "Qwen", Some("qwen")),
-            ("com.oneandone.ciso.mobile.app.android", "1&1 IONOS", Some("ionos")),
+            (
+                "com.oneandone.ciso.mobile.app.android",
+                "1&1 IONOS",
+                Some("ionos"),
+            ),
             ("com.foxdebug.acodefree", "Acode", Some("acode")),
             ("com.linecorp.b612.android", "B612", Some("b612")),
             ("com.virtunum.android", "Virtunum", Some("virtunum")),
@@ -718,10 +744,20 @@ Packages:
 
         for (pkg, expected_name, expected_brand) in cases {
             let (name, is_inferred, brand) = resolve_display_name_and_brand(pkg);
-            assert_ne!(name, "Android", "Package {pkg} was mistakenly named 'Android'");
+            assert_ne!(
+                name, "Android",
+                "Package {pkg} was mistakenly named 'Android'"
+            );
             assert_eq!(name, expected_name, "Mismatch for package {pkg}");
-            assert!(!is_inferred, "Known brand package {pkg} should not be flagged as inferred");
-            assert_eq!(brand.as_deref(), expected_brand, "Mismatch brand for package {pkg}");
+            assert!(
+                !is_inferred,
+                "Known brand package {pkg} should not be flagged as inferred"
+            );
+            assert_eq!(
+                brand.as_deref(),
+                expected_brand,
+                "Mismatch brand for package {pkg}"
+            );
         }
     }
 }

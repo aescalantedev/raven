@@ -1,9 +1,9 @@
-use serde::{Deserialize, Serialize};
-use std::path::Path;
-use crate::process::external_runner::{run_adb_command, AdbServiceError};
+use crate::process::external_runner::{AdbServiceError, run_adb_command};
 use crate::scrcpy::server_manager::ScrcpyServerManager;
 use crate::scrcpy::version::{SCRCPY_DEVICE_SERVER_PATH, SCRCPY_MAIN_CLASS, SCRCPY_SERVER_VERSION};
 use crate::services::adb_parser::validate_serial;
+use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 const CAMERA_DISCOVERY_TIMEOUT_MS: u64 = 8_000;
 
@@ -126,7 +126,9 @@ pub fn parse_scrcpy_camera_list(raw_output: &str) -> Vec<CameraDeviceInfo> {
                         } else if seg.contains('x') && seg.chars().any(|c| c.is_ascii_digit()) {
                             let parts: Vec<&str> = seg.split('x').map(str::trim).collect();
                             if parts.len() == 2 {
-                                if let (Ok(w), Ok(h)) = (parts[0].parse::<u32>(), parts[1].parse::<u32>()) {
+                                if let (Ok(w), Ok(h)) =
+                                    (parts[0].parse::<u32>(), parts[1].parse::<u32>())
+                                {
                                     width = w;
                                     height = h;
                                     max_res = format!("{w}x{h}");
@@ -141,7 +143,8 @@ pub fn parse_scrcpy_camera_list(raw_output: &str) -> Vec<CameraDeviceInfo> {
                                 fps_str.push_str(segments[i]);
                             }
 
-                            if let (Some(start), Some(end)) = (fps_str.find('{'), fps_str.find('}')) {
+                            if let (Some(start), Some(end)) = (fps_str.find('{'), fps_str.find('}'))
+                            {
                                 let nums_str = &fps_str[start + 1..end];
                                 let parsed_fps: Vec<u32> = nums_str
                                     .split(',')

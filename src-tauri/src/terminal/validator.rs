@@ -10,9 +10,7 @@ pub enum TerminalParsedCommand {
 
 /// Parses and validates user input for the controlled ADB terminal.
 /// Strictly blocks shell operators, pipelines, and unapproved commands.
-pub fn validate_and_parse_command(
-    input: &str,
-) -> Result<TerminalParsedCommand, AdbServiceError> {
+pub fn validate_and_parse_command(input: &str) -> Result<TerminalParsedCommand, AdbServiceError> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
         return Err(AdbServiceError::new(
@@ -35,10 +33,7 @@ pub fn validate_and_parse_command(
     }
 
     // 2. Tokenize command arguments
-    let mut tokens: Vec<String> = trimmed
-        .split_whitespace()
-        .map(|s| s.to_string())
-        .collect();
+    let mut tokens: Vec<String> = trimmed.split_whitespace().map(|s| s.to_string()).collect();
 
     if tokens.is_empty() {
         return Err(AdbServiceError::new(
@@ -144,9 +139,10 @@ pub fn validate_and_parse_command(
             }
             let service = tokens[1].to_ascii_lowercase();
             match service.as_str() {
-                "battery" | "display" => {
-                    Ok(TerminalParsedCommand::AdbShell(vec!["dumpsys".to_string(), service]))
-                }
+                "battery" | "display" => Ok(TerminalParsedCommand::AdbShell(vec![
+                    "dumpsys".to_string(),
+                    service,
+                ])),
                 "meminfo" => {
                     let mut args = vec!["dumpsys".to_string(), "meminfo".to_string()];
                     if tokens.len() >= 3 {
@@ -174,7 +170,12 @@ pub fn validate_and_parse_command(
             let mut args = vec!["df".to_string()];
             for token in tokens.iter().skip(1) {
                 let lower = token.to_ascii_lowercase();
-                if lower == "-h" || lower == "-k" || lower == "/data" || lower == "/sdcard" || lower == "/system" {
+                if lower == "-h"
+                    || lower == "-k"
+                    || lower == "/data"
+                    || lower == "/sdcard"
+                    || lower == "/system"
+                {
                     args.push(lower);
                 } else {
                     return Err(AdbServiceError::new(
@@ -189,7 +190,10 @@ pub fn validate_and_parse_command(
 
         "pm" => {
             // Allowed: `pm list packages [-3 | -s | -d | -e]`
-            if tokens.len() >= 3 && tokens[1].eq_ignore_ascii_case("list") && tokens[2].eq_ignore_ascii_case("packages") {
+            if tokens.len() >= 3
+                && tokens[1].eq_ignore_ascii_case("list")
+                && tokens[2].eq_ignore_ascii_case("packages")
+            {
                 let mut args = vec!["pm".to_string(), "list".to_string(), "packages".to_string()];
                 for opt in tokens.iter().skip(3) {
                     let l = opt.to_ascii_lowercase();
@@ -223,8 +227,15 @@ pub fn validate_and_parse_command(
                 ));
             }
             let target = tokens[1].to_ascii_lowercase();
-            if target == "/proc/meminfo" || target == "/proc/uptime" || target == "/proc/loadavg" || target == "/proc/cpuinfo" {
-                Ok(TerminalParsedCommand::AdbShell(vec!["cat".to_string(), target]))
+            if target == "/proc/meminfo"
+                || target == "/proc/uptime"
+                || target == "/proc/loadavg"
+                || target == "/proc/cpuinfo"
+            {
+                Ok(TerminalParsedCommand::AdbShell(vec![
+                    "cat".to_string(),
+                    target,
+                ]))
             } else {
                 Err(AdbServiceError::new(
                     AdbErrorCode::ExecutionFailed,
@@ -349,10 +360,7 @@ mod tests {
         );
         assert_eq!(
             validate_and_parse_command("cat /proc/meminfo").unwrap(),
-            TerminalParsedCommand::AdbShell(vec![
-                "cat".to_string(),
-                "/proc/meminfo".to_string()
-            ])
+            TerminalParsedCommand::AdbShell(vec!["cat".to_string(), "/proc/meminfo".to_string()])
         );
         assert_eq!(
             validate_and_parse_command("logcat -d -t 200").unwrap(),

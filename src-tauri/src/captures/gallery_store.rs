@@ -1,8 +1,8 @@
+use crate::captures::models::MediaCaptureItem;
+use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use crate::captures::models::MediaCaptureItem;
-use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
 
 static GALLERY_LOCK: Mutex<()> = Mutex::new(());
 static INITIALIZED_CAPTURES_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
@@ -16,14 +16,16 @@ impl GalleryStore {
         if let Some(c) = captures {
             let raven_c = c.join("Raven");
             let _ = fs::create_dir_all(&raven_c);
-            let mut guard = INITIALIZED_CAPTURES_DIR.lock().unwrap();
-            *guard = Some(raven_c);
+            if let Ok(mut guard) = INITIALIZED_CAPTURES_DIR.lock() {
+                *guard = Some(raven_c);
+            }
         }
         if let Some(r) = recordings {
             let raven_r = r.join("Raven");
             let _ = fs::create_dir_all(&raven_r);
-            let mut guard = INITIALIZED_RECORDINGS_DIR.lock().unwrap();
-            *guard = Some(raven_r);
+            if let Ok(mut guard) = INITIALIZED_RECORDINGS_DIR.lock() {
+                *guard = Some(raven_r);
+            }
         }
 
         // Migrate legacy workspace raven_media if present
@@ -49,8 +51,7 @@ impl GalleryStore {
                 return dir.clone();
             }
         }
-        let base = resolve_user_dir("Videos")
-            .unwrap_or_else(|| Self::get_captures_dir());
+        let base = resolve_user_dir("Videos").unwrap_or_else(|| Self::get_captures_dir());
         let dir = base.join("Raven");
         let _ = fs::create_dir_all(&dir);
         dir
@@ -62,7 +63,7 @@ impl GalleryStore {
 
     /// Loads all media items from the persistent index, verifying their existence on disk.
     pub fn list_items() -> Vec<MediaCaptureItem> {
-        let _guard = GALLERY_LOCK.lock().unwrap();
+        let _guard = GALLERY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let items = Self::read_index_internal();
         let valid_items: Vec<MediaCaptureItem> = items
             .into_iter()
@@ -73,7 +74,7 @@ impl GalleryStore {
 
     /// Adds or updates a media capture item in the persistent store.
     pub fn save_item(item: MediaCaptureItem) {
-        let _guard = GALLERY_LOCK.lock().unwrap();
+        let _guard = GALLERY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut items = Self::read_index_internal();
         // Remove existing if matching id
         items.retain(|it| it.id != item.id);
@@ -83,7 +84,13 @@ impl GalleryStore {
 
     /// Deletes a capture or recording from local disk and removes it from the index.
     pub fn delete_item(id: &str) -> Result<bool, AdbServiceError> {
-        let _guard = GALLERY_LOCK.lock().unwrap();
+        let _guard = GALLERY_LOCK.lock().map_err(|_| {
+            AdbServiceError::new(
+                AdbErrorCode::ExecutionFailed,
+                "No se pudo adquirir el bloqueo de la galería.",
+                None,
+            )
+        })?;
         let mut items = Self::read_index_internal();
         let mut deleted = false;
 
@@ -138,9 +145,7 @@ impl GalleryStore {
 
         #[cfg(not(target_os = "windows"))]
         {
-            let _ = std::process::Command::new("xdg-open")
-                .arg(&path)
-                .spawn();
+            let _ = std::process::Command::new("xdg-open").arg(&path).spawn();
         }
 
         Ok(item.file_path)

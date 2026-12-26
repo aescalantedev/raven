@@ -1,5 +1,5 @@
-use serde::{Deserialize, Serialize};
 use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
+use serde::{Deserialize, Serialize};
 
 /// Kind of filesystem entry on Android or local PC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -364,7 +364,10 @@ fn parse_single_ls_la_line(base_prefix: &str, line: &str) -> Option<AndroidFsEnt
 
     let (name, symlink_target) = if kind == FsEntryKind::Symlink {
         if let Some((link_name, target)) = name_region.split_once(" -> ") {
-            (link_name.trim().to_string(), Some(target.trim().to_string()))
+            (
+                link_name.trim().to_string(),
+                Some(target.trim().to_string()),
+            )
         } else {
             (name_region.to_string(), None)
         }

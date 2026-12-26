@@ -1,6 +1,6 @@
-use serde::{Deserialize, Serialize};
 use crate::process::external_runner::ProcessSubsystemSummary;
 use crate::state::app_state::AppState;
+use serde::{Deserialize, Serialize};
 
 /// Serializable diagnostic snapshot returned over IPC to the React frontend.
 #[derive(Debug, Clone, Serialize, Deserialize)]

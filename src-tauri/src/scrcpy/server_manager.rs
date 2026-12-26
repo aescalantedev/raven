@@ -1,14 +1,12 @@
+use crate::process::external_runner::{
+    AdbErrorCode, AdbServiceError, resolve_adb_binary, run_adb_command,
+};
+use crate::scrcpy::version::{SCRCPY_DEVICE_SERVER_PATH, SCRCPY_MAIN_CLASS, SCRCPY_SERVER_VERSION};
+use crate::services::adb_parser::validate_serial;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tokio::process::{Child, Command};
-use crate::process::external_runner::{
-    resolve_adb_binary, run_adb_command, AdbErrorCode, AdbServiceError,
-};
-use crate::scrcpy::version::{
-    SCRCPY_DEVICE_SERVER_PATH, SCRCPY_MAIN_CLASS, SCRCPY_SERVER_VERSION,
-};
-use crate::services::adb_parser::validate_serial;
 
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -102,8 +100,7 @@ impl ScrcpyServerManager {
             local_server_str.as_str(),
             SCRCPY_DEVICE_SERVER_PATH,
         ];
-        let output =
-            run_adb_command(adb_binary, &push_args, ADB_PUSH_SERVER_TIMEOUT_MS).await?;
+        let output = run_adb_command(adb_binary, &push_args, ADB_PUSH_SERVER_TIMEOUT_MS).await?;
 
         if output.exit_code != Some(0) {
             return Err(AdbServiceError::new(

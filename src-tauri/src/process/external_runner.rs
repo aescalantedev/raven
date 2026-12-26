@@ -152,7 +152,10 @@ pub fn resolve_adb_binary(
     Err(AdbServiceError::new(
         AdbErrorCode::AdbNotFound,
         "No se pudo inicializar el motor interno de ADB.",
-        Some("Verifica la integridad de resources/platform-tools en la instalación de Raven.".to_string()),
+        Some(
+            "Verifica la integridad de resources/platform-tools en la instalación de Raven."
+                .to_string(),
+        ),
     ))
 }
 
@@ -249,10 +252,7 @@ pub async fn run_adb_command(
         Err(_) => Err(AdbServiceError::new(
             AdbErrorCode::CommandTimeout,
             "Tiempo de espera agotado al ejecutar operación ADB.",
-            Some(format!(
-                "El comando superó el límite de {} ms.",
-                timeout_ms
-            )),
+            Some(format!("El comando superó el límite de {} ms.", timeout_ms)),
         )),
         Ok(Err(io_err)) => {
             if io_err.kind() == std::io::ErrorKind::NotFound {
@@ -319,10 +319,7 @@ pub async fn run_adb_command_bytes(
         Err(_) => Err(AdbServiceError::new(
             AdbErrorCode::CommandTimeout,
             "Tiempo de espera agotado al ejecutar operación ADB.",
-            Some(format!(
-                "El comando superó el límite de {} ms.",
-                timeout_ms
-            )),
+            Some(format!("El comando superó el límite de {} ms.", timeout_ms)),
         )),
         Ok(Err(io_err)) => {
             if io_err.kind() == std::io::ErrorKind::NotFound {
