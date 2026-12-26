@@ -1,5 +1,7 @@
 import type {
   DeviceRebootMode,
+  FastbootRebootTarget,
+  FastbootSnapshot,
   IpcResult,
   JunkCleanResult,
   LogcatDumpResult,
@@ -61,6 +63,20 @@ export const toolsIpcService = {
   async cleanJunkFiles(serial?: string): Promise<IpcResult<JunkCleanResult>> {
     return invokeIpcCommand<JunkCleanResult>("clean_device_junk_files", {
       serial,
+    });
+  },
+
+  async scanFastbootDevices(): Promise<IpcResult<FastbootSnapshot>> {
+    return invokeIpcCommand<FastbootSnapshot>("scan_fastboot_devices");
+  },
+
+  async rebootFastbootDevice(
+    serial: string,
+    target: FastbootRebootTarget,
+  ): Promise<IpcResult<ToolActionResult>> {
+    return invokeIpcCommand<ToolActionResult>("reboot_fastboot_device", {
+      serial,
+      target,
     });
   },
 };

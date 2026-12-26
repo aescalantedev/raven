@@ -49,7 +49,8 @@ use commands::system_commands::get_backend_health;
 use commands::terminal_commands::execute_terminal_command;
 use commands::tools_commands::{
     clean_device_junk_files, get_device_logcat, open_device_settings, optimize_device_memory,
-    reboot_device_mode, scan_device_media_rescue, toggle_device_screen_lock,
+    reboot_device_mode, reboot_fastboot_device, scan_device_media_rescue, scan_fastboot_devices,
+    toggle_device_screen_lock,
 };
 use process::external_runner::{BinaryResolutionStrategy, adb_exe_filename};
 use state::app_state::AppState;
@@ -181,6 +182,8 @@ pub fn run() {
             optimize_device_memory,
             scan_device_media_rescue,
             clean_device_junk_files,
+            scan_fastboot_devices,
+            reboot_fastboot_device,
             list_device_cameras,
             start_camera_session,
             stop_camera_session,

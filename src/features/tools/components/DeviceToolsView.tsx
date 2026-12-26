@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { PanelCard } from "../../../core/components/PanelCard";
 import { useDeviceTools } from "../hooks/useDeviceTools";
+import { ToolsFastbootCard } from "./ToolsFastbootCard";
 import { ToolsHardwareCard } from "./ToolsHardwareCard";
 
 interface DeviceToolsViewProps {
@@ -370,6 +371,9 @@ export function DeviceToolsView({
 
         {/* CARD 4: Hardware Specs */}
         <ToolsHardwareCard diagnostics={tools.diagnostics} />
+
+        {/* CARD 5: Fastboot / Bootloader USB */}
+        <ToolsFastbootCard />
       </div>
     </div>
   );

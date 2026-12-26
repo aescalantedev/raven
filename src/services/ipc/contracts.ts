@@ -396,6 +396,8 @@ export type RegisteredIpcCommand =
   | "optimize_device_memory"
   | "scan_device_media_rescue"
   | "clean_device_junk_files"
+  | "scan_fastboot_devices"
+  | "reboot_fastboot_device"
   | "list_device_cameras"
   | "start_camera_session"
   | "stop_camera_session"
@@ -666,4 +668,21 @@ export interface HardwareTogglesState {
   wifiEnabled: boolean;
   bluetoothEnabled: boolean;
   dndEnabled: boolean;
+}
+
+export type FastbootRebootTarget = "system" | "recovery" | "bootloader";
+
+export interface FastbootDeviceInfo {
+  serial: string;
+  mode: string;
+  product: string | null;
+  unlocked: boolean | null;
+  currentSlot: string | null;
+  bootloaderVersion: string | null;
+  batteryVoltage: string | null;
+}
+
+export interface FastbootSnapshot {
+  available: boolean;
+  devices: FastbootDeviceInfo[];
 }

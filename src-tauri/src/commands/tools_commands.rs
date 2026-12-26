@@ -1,5 +1,9 @@
 use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
 use crate::state::app_state::AppState;
+use crate::tools::fastboot::{
+    FastbootSnapshot, reboot_fastboot_device as exec_fastboot_reboot,
+    scan_fastboot_devices as exec_scan_fastboot,
+};
 use crate::tools::service::{
     DeviceRebootMode, JunkCleanResult, LogcatDumpResult, MediaRescueScanResult, SettingsTarget,
     ToolActionResult, ToolsService,
@@ -96,4 +100,44 @@ pub async fn clean_device_junk_files(
 ) -> Result<JunkCleanResult, AdbServiceError> {
     let (custom_adb, target_serial) = resolve_adb_and_serial(&state, serial)?;
     ToolsService::clean_junk_files(custom_adb.as_deref(), &target_serial).await
+}
+
+#[tauri::command]
+pub async fn scan_fastboot_devices(
+    state: State<'_, AppState>,
+) -> Result<FastbootSnapshot, AdbServiceError> {
+    let custom_adb = state
+        .registry
+        .lock()
+        .map_err(|_| {
+            AdbServiceError::new(
+                AdbErrorCode::ExecutionFailed,
+                "No se pudo leer el estado interno de la aplicación.",
+                None,
+            )
+        })?
+        .custom_adb_path
+        .clone();
+    exec_scan_fastboot(custom_adb.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn reboot_fastboot_device(
+    state: State<'_, AppState>,
+    serial: String,
+    target: String,
+) -> Result<ToolActionResult, AdbServiceError> {
+    let custom_adb = state
+        .registry
+        .lock()
+        .map_err(|_| {
+            AdbServiceError::new(
+                AdbErrorCode::ExecutionFailed,
+                "No se pudo leer el estado interno de la aplicación.",
+                None,
+            )
+        })?
+        .custom_adb_path
+        .clone();
+    exec_fastboot_reboot(custom_adb.as_deref(), &serial, &target).await
 }

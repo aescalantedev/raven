@@ -120,6 +120,37 @@ pub fn adb_exe_filename() -> &'static str {
     }
 }
 
+/// Returns the platform-appropriate Fastboot executable filename.
+pub fn fastboot_exe_filename() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "fastboot.exe"
+    } else {
+        "fastboot"
+    }
+}
+
+/// Resolves the Fastboot executable alongside the resolved ADB binary or bundled `platform-tools/`.
+pub fn resolve_fastboot_binary(bundled_or_custom_adb_path: Option<&str>) -> Option<PathBuf> {
+    if let Ok((adb_path, _)) = resolve_adb_binary(bundled_or_custom_adb_path) {
+        if let Some(parent) = adb_path.parent() {
+            let sibling = parent.join(fastboot_exe_filename());
+            if sibling.is_file() {
+                return Some(sibling);
+            }
+        }
+    }
+
+    let dev_bundled = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("resources")
+        .join("platform-tools")
+        .join(fastboot_exe_filename());
+    if dev_bundled.is_file() {
+        return Some(dev_bundled);
+    }
+
+    find_binary_in_path("fastboot")
+}
+
 /// Resolves the ADB executable automatically, prioritizing Raven's bundled `platform-tools/adb.exe`.
 pub fn resolve_adb_binary(
     bundled_or_custom_path: Option<&str>,
