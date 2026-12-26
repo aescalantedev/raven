@@ -9,7 +9,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { toTauriAssetUrl } from "../../../services/ipc/tauriClient";
 import type { MediaCaptureItem } from "../../../services/ipc/contracts";
 
 interface MediaPreviewModalProps {
@@ -120,7 +120,7 @@ export function MediaPreviewModal({
           ) : (
             <div className="w-full h-full flex items-center justify-center p-2">
               <video
-                src={convertFileSrc(item.filePath)}
+                src={toTauriAssetUrl(item.filePath)}
                 controls
                 autoPlay
                 className="max-h-[62vh] max-w-full rounded-lg shadow-xl border border-raven-border/50 bg-black"

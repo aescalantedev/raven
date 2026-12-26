@@ -7,7 +7,7 @@ import {
   Tv,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { listenIpcEvent } from "../../../services/ipc/tauriClient";
 import { PanelCard } from "../../../core/components/PanelCard";
 import { StatusBadge } from "../../../core/components/StatusBadge";
 import type {
@@ -140,12 +140,12 @@ export function ScreenControlPanel({
     let unlistenClosed: (() => void) | undefined;
 
     async function setupPipListeners() {
-      unlistenOpened = await listen("pip-window-opened", () => {
+      unlistenOpened = await listenIpcEvent("pip-window-opened", () => {
         setIsPipActive(true);
         void stopStreaming();
       });
 
-      unlistenClosed = await listen("pip-window-closed", () => {
+      unlistenClosed = await listenIpcEvent("pip-window-closed", () => {
         setIsPipActive(false);
         // Delay to allow Android and OS tunnel socket to release cleanly
         window.setTimeout(() => {

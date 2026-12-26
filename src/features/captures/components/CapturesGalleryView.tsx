@@ -15,7 +15,7 @@ import {
   Video,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { toTauriAssetUrl } from "../../../services/ipc/tauriClient";
 import { PanelCard } from "../../../core/components/PanelCard";
 import { capturesIpcService } from "../../../services/ipc/capturesIpc.service";
 import type {
@@ -498,7 +498,7 @@ export function CapturesGalleryView({
                       ) : (
                         <div className="relative w-full h-full flex items-center justify-center bg-black/60">
                           <video
-                            src={convertFileSrc(item.filePath)}
+                            src={toTauriAssetUrl(item.filePath)}
                             preload="metadata"
                             muted
                             playsInline

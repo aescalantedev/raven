@@ -12,8 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { LogicalSize } from "@tauri-apps/api/dpi";
-import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { currentWindowControls } from "../../../services/ipc/tauriClient";
 import { capturesIpcService } from "../../../services/ipc/capturesIpc.service";
 import { deviceService } from "../../../services/ipc/deviceService";
 import { scrcpyIpcService } from "../../../services/ipc/scrcpyIpc.service";
@@ -99,11 +98,10 @@ export function ScreenPipView({ serial: propSerial }: ScreenPipViewProps) {
       if (prevOrientationRef.current !== currentOrientation) {
         prevOrientationRef.current = currentOrientation;
         try {
-          const appWindow = getCurrentWebviewWindow();
           if (isLandscape) {
-            void appWindow.setSize(new LogicalSize(680, 360));
+            void currentWindowControls.setLogicalSize(680, 360);
           } else {
-            void appWindow.setSize(new LogicalSize(360, 780));
+            void currentWindowControls.setLogicalSize(360, 780);
           }
         } catch {
           // Ignored
@@ -126,8 +124,7 @@ export function ScreenPipView({ serial: propSerial }: ScreenPipViewProps) {
 
   const handleMinimizeWindow = async () => {
     try {
-      const appWindow = getCurrentWebviewWindow();
-      await appWindow.minimize();
+      await currentWindowControls.minimize();
     } catch {
       // Ignored
     }
@@ -137,16 +134,14 @@ export function ScreenPipView({ serial: propSerial }: ScreenPipViewProps) {
     try {
       await scrcpyIpcService.closePipWindow();
     } catch {
-      const appWindow = getCurrentWebviewWindow();
-      await appWindow.close();
+      await currentWindowControls.close();
     }
   };
 
   const handleToggleAlwaysOnTop = async () => {
     try {
-      const appWindow = getCurrentWebviewWindow();
       const next = !isAlwaysOnTop;
-      await appWindow.setAlwaysOnTop(next);
+      await currentWindowControls.setAlwaysOnTop(next);
       setIsAlwaysOnTop(next);
       showFeedback(next ? "Fijado arriba" : "Desfijado");
     } catch {

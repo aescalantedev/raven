@@ -13,182 +13,38 @@ import {
   Wifi,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { useCallback, useEffect, useRef, useState } from "react";
 import ravenLogo from "../../../assets/raven-logo.png";
-import { deviceService } from "../../../services/ipc/deviceService";
 import type { UseAdbDevicesState } from "../hooks/useAdbDevices";
 import {
-  generateQrSession,
-  getLastWirelessEndpoint,
-  saveLastWirelessEndpoint,
-  type QrSessionCredentials,
-} from "../models/wirelessPairing";
+  useWirelessPairing,
+  type WirelessPairingTab,
+} from "../hooks/useWirelessPairing";
 
 interface ConnectDeviceGateViewProps {
   adbState: UseAdbDevicesState;
   onOpenOfflineModule: (module: "captures" | "settings") => void;
 }
 
-type WirelessTab = "qr" | "code" | "connect";
+const WIRELESS_TABS: { id: WirelessPairingTab; label: string; icon: typeof QrCode }[] = [
+  { id: "qr", label: "QR", icon: QrCode },
+  { id: "code", label: "PIN", icon: Hash },
+  { id: "connect", label: "IP", icon: Link2 },
+];
 
 export function ConnectDeviceGateView({
   adbState,
   onOpenOfflineModule,
 }: ConnectDeviceGateViewProps) {
   const { adbStatus, devices, isRefreshingList, refreshNow, selectDevice } = adbState;
-
-  const [activeTab, setActiveTab] = useState<WirelessTab>("qr");
-  const [qrSession, setQrSession] = useState<QrSessionCredentials>(() =>
-    generateQrSession(),
-  );
-  const [qrStatus, setQrStatus] = useState<
-    "waiting" | "paired_connected" | "paired_only"
-  >("waiting");
-  const [qrMessage, setQrMessage] = useState<string>(
-    "Escanea desde Opciones de desarrollador → Depuración inalámbrica",
-  );
-
-  const [pairedDeviceIp, setPairedDeviceIp] = useState<string | null>(null);
-  const [quickPort, setQuickPort] = useState<string>("");
-  const [isConnectingQuick, setIsConnectingQuick] = useState<boolean>(false);
-
-  const [pairEndpoint, setPairEndpoint] = useState("");
-  const [pairingCode, setPairingCode] = useState("");
-  const [connectEndpoint, setConnectEndpoint] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const [lastEndpoint] = useState<string | null>(() => getLastWirelessEndpoint());
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
-
-  const qrPollInFlightRef = useRef(false);
   const isAdbAvailable = adbStatus === null ? true : adbStatus.available;
-  const authorizedDevices = devices.filter((d) => d.isAuthorized);
-  const pendingDevice = devices.find((d) => !d.isAuthorized) ?? null;
+  const authorizedDevices = devices.filter((device) => device.isAuthorized);
+  const pendingDevice = devices.find((device) => !device.isAuthorized) ?? null;
 
-  const handleRegenerateQr = useCallback(() => {
-    setQrSession(generateQrSession());
-    setQrStatus("waiting");
-    setPairedDeviceIp(null);
-    setQuickPort("");
-    setQrMessage(
-      "Escanea desde Opciones de desarrollador → Depuración inalámbrica",
-    );
-    setFeedback(null);
-  }, []);
-
-  useEffect(() => {
-    if (!isAdbAvailable || activeTab !== "qr" || qrStatus !== "waiting") {
-      return;
-    }
-
-    let cancelled = false;
-    const intervalId = window.setInterval(async () => {
-      if (qrPollInFlightRef.current || cancelled) return;
-      qrPollInFlightRef.current = true;
-      try {
-        const res = await deviceService.pollQrPairingSession(
-          qrSession.serviceName,
-          qrSession.password,
-        );
-        if (cancelled || !res.ok) return;
-
-        if (res.data.state === "paired_and_connected") {
-          setQrStatus("paired_connected");
-          setQrMessage(res.data.message);
-          if (res.data.connectedEndpoint) {
-            saveLastWirelessEndpoint(res.data.connectedEndpoint);
-            void selectDevice(res.data.connectedEndpoint);
-          }
-          void refreshNow();
-        } else if (res.data.state === "paired_only") {
-          setQrStatus("paired_only");
-          setQrMessage(res.data.message);
-          const raw = res.data.pairedEndpoint || res.data.message || "";
-          const match = raw.match(/(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})/);
-          if (match) {
-            setPairedDeviceIp(match[1]);
-            setConnectEndpoint(`${match[1]}:`);
-          }
-          void refreshNow();
-        }
-      } finally {
-        qrPollInFlightRef.current = false;
-      }
-    }, 2_500);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(intervalId);
-    };
-  }, [isAdbAvailable, activeTab, qrStatus, qrSession, refreshNow]);
-
-  const handleConnectEndpoint = async (endpointToUse: string) => {
-    const trimmed = endpointToUse.trim();
-    if (!trimmed || isSubmitting) return;
-    setIsSubmitting(true);
-    setFeedback(null);
-    try {
-      const res = await deviceService.connectWirelessDevice(trimmed);
-      if (res.ok) {
-        const connected = res.data.connectedEndpoint ?? trimmed;
-        saveLastWirelessEndpoint(connected);
-        setFeedback({ type: "success", text: res.data.message });
-        void selectDevice(connected);
-        void refreshNow();
-      } else {
-        setFeedback({ type: "error", text: res.error.message });
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handlePairWithCode = async () => {
-    if (!pairEndpoint.trim() || !pairingCode.trim() || isSubmitting) return;
-    setIsSubmitting(true);
-    setFeedback(null);
-    try {
-      const res = await deviceService.pairWirelessDevice(
-        pairEndpoint.trim(),
-        pairingCode.trim(),
-      );
-      if (res.ok) {
-        if (res.data.connectedEndpoint) {
-          saveLastWirelessEndpoint(res.data.connectedEndpoint);
-          void selectDevice(res.data.connectedEndpoint);
-        }
-        setFeedback({ type: "success", text: res.data.message });
-        void refreshNow();
-      } else {
-        setFeedback({ type: "error", text: res.error.message });
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleQuickPortConnect = async () => {
-    if (!pairedDeviceIp || !quickPort.trim() || isConnectingQuick) return;
-    const endpoint = `${pairedDeviceIp}:${quickPort.trim()}`;
-    setIsConnectingQuick(true);
-    setFeedback(null);
-    try {
-      const res = await deviceService.connectWirelessDevice(endpoint);
-      if (res.ok) {
-        saveLastWirelessEndpoint(endpoint);
-        setFeedback({ type: "success", text: res.data.message });
-        void selectDevice(endpoint);
-        void refreshNow();
-      } else {
-        setFeedback({ type: "error", text: res.error.message });
-      }
-    } finally {
-      setIsConnectingQuick(false);
-    }
-  };
+  const pairing = useWirelessPairing({
+    isAdbAvailable,
+    onSelectDevice: selectDevice,
+    onRefreshDevices: refreshNow,
+  });
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-m3-surface text-m3-on-surface flex flex-col justify-between select-none">
@@ -278,24 +134,24 @@ export function ConnectDeviceGateView({
               </p>
             </div>
 
-            {lastEndpoint && isAdbAvailable && (
+            {pairing.lastEndpoint && isAdbAvailable && (
               <button
                 type="button"
-                disabled={isSubmitting}
-                onClick={() => void handleConnectEndpoint(lastEndpoint)}
+                disabled={pairing.isSubmitting}
+                onClick={() => void pairing.handleConnectEndpoint(pairing.lastEndpoint!)}
                 className="px-5 py-2.5 rounded-full bg-m3-primary text-m3-on-primary text-[12.5px] font-semibold flex items-center gap-2 hover:opacity-90 transition-opacity cursor-pointer shrink-0 shadow-sm disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-m3-primary"
               >
-                {isSubmitting ? (
+                {pairing.isSubmitting ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
                   <Wifi className="w-4 h-4" />
                 )}
-                <span>Reconectar {lastEndpoint}</span>
+                <span>Reconectar {pairing.lastEndpoint}</span>
               </button>
             )}
           </div>
 
-          {/* Contextual Alerts (only shown when needed) */}
+          {/* Contextual Alerts */}
           {!isAdbAvailable && (
             <div className="rounded-[24px] bg-m3-error-container/60 border border-m3-error/40 px-5 py-3.5 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
@@ -315,7 +171,6 @@ export function ConnectDeviceGateView({
             </div>
           )}
 
-          {/* Authorized Devices Ready to Enter (if user manually deselected) */}
           {authorizedDevices.length > 0 && (
             <div className="rounded-[24px] bg-m3-primary-container/35 border border-m3-primary/40 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -326,14 +181,14 @@ export function ConnectDeviceGateView({
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {authorizedDevices.map((dev) => (
+                {authorizedDevices.map((device) => (
                   <button
-                    key={dev.serial}
+                    key={device.serial}
                     type="button"
-                    onClick={() => void selectDevice(dev.serial)}
+                    onClick={() => void selectDevice(device.serial)}
                     className="px-4 py-1.5 rounded-full bg-m3-primary text-m3-on-primary text-[12px] font-semibold hover:opacity-90 transition-opacity cursor-pointer"
                   >
-                    {dev.modelHint ?? dev.serial}
+                    {device.modelHint ?? device.serial}
                   </button>
                 ))}
               </div>
@@ -358,16 +213,16 @@ export function ConnectDeviceGateView({
             </div>
           )}
 
-          {feedback && (
+          {pairing.feedback && (
             <div
               className={`px-4 py-2.5 rounded-2xl border text-[12px] font-medium flex items-center gap-2 ${
-                feedback.type === "success"
+                pairing.feedback.type === "success"
                   ? "bg-raven-success/15 border-raven-success/30 text-raven-success"
                   : "bg-m3-error-container/60 border-m3-error/40 text-m3-on-error-container"
               }`}
             >
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{feedback.text}</span>
+              <span>{pairing.feedback.text}</span>
             </div>
           )}
 
@@ -391,27 +246,18 @@ export function ConnectDeviceGateView({
                 </div>
 
                 <ol className="space-y-3.5 text-[12.5px] text-m3-on-surface-variant">
-                  <li className="flex items-start gap-3">
-                    <span className="w-5 h-5 rounded-full bg-m3-surface-container-high text-m3-on-surface text-[11px] font-semibold flex items-center justify-center shrink-0 mt-0.5">
-                      1
-                    </span>
-                    <span>
-                      Habilita <strong className="text-m3-on-surface">Depuración USB</strong> en
-                      Opciones de desarrollador.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <span className="w-5 h-5 rounded-full bg-m3-surface-container-high text-m3-on-surface text-[11px] font-semibold flex items-center justify-center shrink-0 mt-0.5">
-                      2
-                    </span>
-                    <span>Conecta el cable USB al ordenador.</span>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <span className="w-5 h-5 rounded-full bg-m3-surface-container-high text-m3-on-surface text-[11px] font-semibold flex items-center justify-center shrink-0 mt-0.5">
-                      3
-                    </span>
-                    <span>Acepta el permiso en la pantalla del teléfono.</span>
-                  </li>
+                  {[
+                    "Habilita Depuración USB en Opciones de desarrollador.",
+                    "Conecta el cable USB al ordenador.",
+                    "Acepta el permiso en la pantalla del teléfono.",
+                  ].map((stepText, idx) => (
+                    <li key={stepText} className="flex items-start gap-3">
+                      <span className="w-5 h-5 rounded-full bg-m3-surface-container-high text-m3-on-surface text-[11px] font-semibold flex items-center justify-center shrink-0 mt-0.5">
+                        {idx + 1}
+                      </span>
+                      <span>{stepText}</span>
+                    </li>
+                  ))}
                 </ol>
               </div>
 
@@ -443,71 +289,50 @@ export function ConnectDeviceGateView({
 
                 {/* Material 3 Segmented Pill */}
                 <div className="inline-flex p-1 rounded-full bg-m3-surface-container-high border border-m3-outline-variant/50">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("qr")}
-                    className={`px-3 py-1 rounded-full text-[11.5px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
-                      activeTab === "qr"
-                        ? "bg-m3-primary-container text-m3-on-primary-container"
-                        : "text-m3-on-surface-variant hover:text-m3-on-surface"
-                    }`}
-                  >
-                    <QrCode className="w-3.5 h-3.5" />
-                    <span>QR</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("code")}
-                    className={`px-3 py-1 rounded-full text-[11.5px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
-                      activeTab === "code"
-                        ? "bg-m3-primary-container text-m3-on-primary-container"
-                        : "text-m3-on-surface-variant hover:text-m3-on-surface"
-                    }`}
-                  >
-                    <Hash className="w-3.5 h-3.5" />
-                    <span>PIN</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("connect")}
-                    className={`px-3 py-1 rounded-full text-[11.5px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
-                      activeTab === "connect"
-                        ? "bg-m3-primary-container text-m3-on-primary-container"
-                        : "text-m3-on-surface-variant hover:text-m3-on-surface"
-                    }`}
-                  >
-                    <Link2 className="w-3.5 h-3.5" />
-                    <span>IP</span>
-                  </button>
+                  {WIRELESS_TABS.map(({ id, label, icon: TabIcon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => pairing.setActiveTab(id)}
+                      className={`px-3 py-1 rounded-full text-[11.5px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+                        pairing.activeTab === id
+                          ? "bg-m3-primary-container text-m3-on-primary-container"
+                          : "text-m3-on-surface-variant hover:text-m3-on-surface"
+                      }`}
+                    >
+                      <TabIcon className="w-3.5 h-3.5" />
+                      <span>{label}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              {activeTab === "qr" && (
+              {pairing.activeTab === "qr" && (
                 <div className="flex flex-col sm:flex-row items-center gap-5 my-auto py-1">
                   <div className="p-3 rounded-[20px] bg-white shrink-0 shadow-sm">
-                    <QRCodeSVG value={qrSession.qrPayload} size={148} />
+                    <QRCodeSVG value={pairing.qrSession.qrPayload} size={148} />
                   </div>
                   <div className="min-w-0 flex-1 space-y-3 text-center sm:text-left">
                     <p className="text-[12.5px] text-m3-on-surface leading-relaxed">
-                      {qrMessage}
+                      {pairing.qrMessage}
                     </p>
                     <div className="text-[11px] text-m3-on-surface-variant font-mono">
-                      {qrSession.serviceName}
+                      {pairing.qrSession.serviceName}
                     </div>
 
-                    {qrStatus === "paired_only" && pairedDeviceIp && (
+                    {pairing.qrStatus === "paired_only" && pairing.pairedDeviceIp && (
                       <div className="flex items-center gap-2 pt-1">
                         <input
                           type="text"
-                          value={quickPort}
-                          onChange={(e) => setQuickPort(e.target.value)}
+                          value={pairing.quickPort}
+                          onChange={(e) => pairing.setQuickPort(e.target.value)}
                           placeholder="Puerto (ej. 37541)"
                           className="flex-1 px-3.5 py-1.5 rounded-full bg-m3-surface-container-high border border-m3-outline-variant text-[12px] text-m3-on-surface font-mono focus:outline-none focus:border-m3-primary"
                         />
                         <button
                           type="button"
-                          disabled={isConnectingQuick || !quickPort.trim()}
-                          onClick={() => void handleQuickPortConnect()}
+                          disabled={pairing.isConnectingQuick || !pairing.quickPort.trim()}
+                          onClick={() => void pairing.handleQuickPortConnect()}
                           className="px-4 py-1.5 rounded-full bg-m3-primary text-m3-on-primary text-[11.5px] font-semibold cursor-pointer disabled:opacity-50"
                         >
                           Conectar
@@ -517,7 +342,7 @@ export function ConnectDeviceGateView({
 
                     <button
                       type="button"
-                      onClick={handleRegenerateQr}
+                      onClick={pairing.handleRegenerateQr}
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-m3-surface-container-high hover:bg-m3-surface-container-highest border border-m3-outline-variant/60 text-[11.5px] text-m3-on-surface transition-colors cursor-pointer"
                     >
                       <RefreshCw className="w-3 h-3" />
@@ -527,7 +352,7 @@ export function ConnectDeviceGateView({
                 </div>
               )}
 
-              {activeTab === "code" && (
+              {pairing.activeTab === "code" && (
                 <div className="space-y-3 my-auto">
                   <p className="text-[12.5px] text-m3-on-surface-variant">
                     Pulsa <strong className="text-m3-on-surface">Vincular con código</strong> en tu
@@ -536,16 +361,16 @@ export function ConnectDeviceGateView({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <input
                       type="text"
-                      value={pairEndpoint}
-                      onChange={(e) => setPairEndpoint(e.target.value)}
+                      value={pairing.pairEndpoint}
+                      onChange={(e) => pairing.setPairEndpoint(e.target.value)}
                       placeholder="192.168.1.50:39123"
                       aria-label="IP y puerto de vinculación"
                       className="px-4 py-2.5 rounded-2xl bg-m3-surface-container-high border border-m3-outline-variant text-[12px] text-m3-on-surface font-mono focus:outline-none focus:border-m3-primary"
                     />
                     <input
                       type="text"
-                      value={pairingCode}
-                      onChange={(e) => setPairingCode(e.target.value)}
+                      value={pairing.pairingCode}
+                      onChange={(e) => pairing.setPairingCode(e.target.value)}
                       placeholder="PIN (6 dígitos)"
                       aria-label="Código PIN de 6 dígitos"
                       className="px-4 py-2.5 rounded-2xl bg-m3-surface-container-high border border-m3-outline-variant text-[12px] text-m3-on-surface font-mono focus:outline-none focus:border-m3-primary"
@@ -553,17 +378,21 @@ export function ConnectDeviceGateView({
                   </div>
                   <button
                     type="button"
-                    disabled={isSubmitting || !pairEndpoint.trim() || !pairingCode.trim()}
-                    onClick={() => void handlePairWithCode()}
+                    disabled={
+                      pairing.isSubmitting ||
+                      !pairing.pairEndpoint.trim() ||
+                      !pairing.pairingCode.trim()
+                    }
+                    onClick={() => void pairing.handlePairWithCode()}
                     className="px-5 py-2.5 rounded-full bg-m3-primary text-m3-on-primary text-[12px] font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
-                    {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {pairing.isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     <span>Vincular y Conectar</span>
                   </button>
                 </div>
               )}
 
-              {activeTab === "connect" && (
+              {pairing.activeTab === "connect" && (
                 <div className="space-y-3 my-auto">
                   <p className="text-[12.5px] text-m3-on-surface-variant">
                     Introduce la dirección <strong className="text-m3-on-surface">IP:Puerto</strong>{" "}
@@ -572,10 +401,11 @@ export function ConnectDeviceGateView({
                   <div className="flex flex-col sm:flex-row gap-2.5">
                     <input
                       type="text"
-                      value={connectEndpoint}
-                      onChange={(e) => setConnectEndpoint(e.target.value)}
+                      value={pairing.connectEndpoint}
+                      onChange={(e) => pairing.setConnectEndpoint(e.target.value)}
                       onKeyDown={(e) =>
-                        e.key === "Enter" && void handleConnectEndpoint(connectEndpoint)
+                        e.key === "Enter" &&
+                        void pairing.handleConnectEndpoint(pairing.connectEndpoint)
                       }
                       placeholder="192.168.1.50:41235"
                       aria-label="IP y puerto del dispositivo"
@@ -583,11 +413,13 @@ export function ConnectDeviceGateView({
                     />
                     <button
                       type="button"
-                      disabled={isSubmitting || !connectEndpoint.trim()}
-                      onClick={() => void handleConnectEndpoint(connectEndpoint)}
+                      disabled={pairing.isSubmitting || !pairing.connectEndpoint.trim()}
+                      onClick={() =>
+                        void pairing.handleConnectEndpoint(pairing.connectEndpoint)
+                      }
                       className="px-5 py-2.5 rounded-full bg-m3-primary text-m3-on-primary text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
-                      {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      {pairing.isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       <span>Conectar</span>
                     </button>
                   </div>

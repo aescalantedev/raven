@@ -1,4 +1,7 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
+import { LogicalSize } from "@tauri-apps/api/dpi";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type {
   AdbErrorCode,
   AdbServiceError,
@@ -15,7 +18,7 @@ function isAdbServiceError(value: unknown): value is AdbServiceError {
 }
 
 /**
- * Low-level IPC transport wrapper isolating @tauri-apps/api/core from UI and domain layers.
+ * Low-level IPC transport wrapper isolating @tauri-apps/api from UI and domain layers.
  */
 export async function invokeIpcCommand<TResponse>(
   command: RegisteredIpcCommand,
@@ -60,3 +63,36 @@ export async function invokeIpcCommand<TResponse>(
     };
   }
 }
+
+export function toTauriAssetUrl(filePath: string): string {
+  return isTauri() ? convertFileSrc(filePath) : filePath;
+}
+
+export async function listenIpcEvent<TPayload = unknown>(
+  eventName: string,
+  handler: (payload: TPayload) => void,
+): Promise<() => void> {
+  if (!isTauri()) {
+    return () => {};
+  }
+  return listen<TPayload>(eventName, (event) => handler(event.payload));
+}
+
+export const currentWindowControls = {
+  async setLogicalSize(width: number, height: number): Promise<void> {
+    if (!isTauri()) return;
+    await getCurrentWebviewWindow().setSize(new LogicalSize(width, height));
+  },
+  async minimize(): Promise<void> {
+    if (!isTauri()) return;
+    await getCurrentWebviewWindow().minimize();
+  },
+  async close(): Promise<void> {
+    if (!isTauri()) return;
+    await getCurrentWebviewWindow().close();
+  },
+  async setAlwaysOnTop(alwaysOnTop: boolean): Promise<void> {
+    if (!isTauri()) return;
+    await getCurrentWebviewWindow().setAlwaysOnTop(alwaysOnTop);
+  },
+};
