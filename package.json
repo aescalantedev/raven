@@ -2,9 +2,26 @@
   "name": "raven",
   "private": true,
   "version": "0.1.0",
+  "description": "Raven — Suite de Control, Gestión e Inspección de Dispositivos Android",
+  "author": "Antoni Escalante Ramos <contacto@aescalante.dev> (https://aescalante.dev)",
+  "homepage": "https://aescalante.dev",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aescalantedev/raven.git"
+  },
+  "keywords": [
+    "tauri",
+    "android",
+    "adb",
+    "scrcpy",
+    "react",
+    "material-3"
+  ],
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "typecheck": "tsc --noEmit",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri"

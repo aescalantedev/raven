@@ -1,8 +1,11 @@
 [package]
 name = "raven"
 version = "0.1.0"
-description = "Raven - Tauri v2 Application"
-authors = ["you"]
+description = "Raven — Suite de Control, Gestión e Inspección de Dispositivos Android"
+authors = ["Antoni Escalante Ramos <contacto@aescalante.dev>"]
+license = "MIT"
+homepage = "https://aescalante.dev"
+repository = "https://github.com/aescalantedev/raven"
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
