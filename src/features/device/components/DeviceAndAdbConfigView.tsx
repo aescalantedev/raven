@@ -10,11 +10,10 @@ import {
   Wifi,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { useCallback, useEffect, useRef, useState } from "react";
 import { PanelCard } from "../../../core/components/PanelCard";
 import { StatusBadge } from "../../../core/components/StatusBadge";
-import { deviceService } from "../../../services/ipc/deviceService";
 import type { UseAdbDevicesState } from "../hooks/useAdbDevices";
+import { useWirelessPairing } from "../hooks/useWirelessPairing";
 import {
   formatAdbStateLabel,
   formatConnectionMethodLabel,
@@ -25,25 +24,9 @@ interface DeviceAndAdbConfigViewProps {
   adbState: UseAdbDevicesState;
 }
 
-type WirelessTab = "qr" | "code" | "connect";
-
-interface QrSessionCredentials {
-  serviceName: string;
-  password: string;
-  qrPayload: string;
-}
-
-function generateQrSession(): QrSessionCredentials {
-  const randomSuffix = Math.floor(100000 + Math.random() * 900000).toString();
-  const randomPin = Math.floor(100000 + Math.random() * 900000).toString();
-  const serviceName = `studio-raven-${randomSuffix}`;
-  const password = randomPin;
-  const qrPayload = `WIFI:T:ADB;S:${serviceName};P:${password};;`;
-  return { serviceName, password, qrPayload };
-}
-
 export function DeviceAndAdbConfigView({ adbState }: DeviceAndAdbConfigViewProps) {
   const {
+    adbStatus,
     devices,
     selectedListItem,
     deviceDetails,
@@ -53,183 +36,33 @@ export function DeviceAndAdbConfigView({ adbState }: DeviceAndAdbConfigViewProps
     refreshNow,
   } = adbState;
 
-  const [activeTab, setActiveTab] = useState<WirelessTab>("qr");
-  const [qrSession, setQrSession] = useState<QrSessionCredentials>(() =>
-    generateQrSession(),
-  );
-  const [qrStatus, setQrStatus] = useState<
-    "waiting" | "paired_connected" | "paired_only"
-  >("waiting");
-  const [qrMessage, setQrMessage] = useState<string>(
-    "Escanea este código QR desde Opciones de desarrollador -> Depuración inalámbrica.",
-  );
-
-  // Quick connection state after pairing
-  const [pairedDeviceIp, setPairedDeviceIp] = useState<string | null>(null);
-  const [quickPort, setQuickPort] = useState<string>("");
-  const [isConnectingQuick, setIsConnectingQuick] = useState<boolean>(false);
-
-  // Manual 6-digit pairing state
-  const [pairEndpoint, setPairEndpoint] = useState("");
-  const [pairingCode, setPairingCode] = useState("");
-  const [isSubmittingWireless, setIsSubmittingWireless] = useState(false);
-
-  // Direct adb connect state
-  const [connectEndpoint, setConnectEndpoint] = useState("");
-
-  // Shared wireless feedback
-  const [wirelessFeedback, setWirelessFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-    details?: string | null;
-  } | null>(null);
-
-  const qrPollInFlightRef = useRef(false);
-
-  const handleRegenerateQr = useCallback(() => {
-    setQrSession(generateQrSession());
-    setQrStatus("waiting");
-    setPairedDeviceIp(null);
-    setQuickPort("");
-    setQrMessage(
-      "Escanea este código QR desde Opciones de desarrollador -> Depuración inalámbrica.",
-    );
-    setWirelessFeedback(null);
-  }, []);
-
-  // Poll mDNS while on the QR tab and waiting for scan
-  useEffect(() => {
-    if (activeTab !== "qr" || qrStatus !== "waiting") {
-      return;
-    }
-
-    let cancelled = false;
-    const intervalId = window.setInterval(async () => {
-      if (qrPollInFlightRef.current || cancelled) {
-        return;
-      }
-      qrPollInFlightRef.current = true;
-      try {
-        const res = await deviceService.pollQrPairingSession(
-          qrSession.serviceName,
-          qrSession.password,
-        );
-        if (cancelled) {
-          return;
-        }
-        if (res.ok) {
-          if (res.data.state === "paired_and_connected") {
-            setQrStatus("paired_connected");
-            setQrMessage(res.data.message);
-            void refreshNow();
-          } else if (res.data.state === "paired_only") {
-            setQrStatus("paired_only");
-            setQrMessage(res.data.message);
-            const rawEndpoint = res.data.pairedEndpoint || res.data.message || "";
-            const match = rawEndpoint.match(/(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})/);
-            if (match) {
-              setPairedDeviceIp(match[1]);
-              setConnectEndpoint(`${match[1]}:`);
-            }
-            void refreshNow();
-          }
-        }
-      } finally {
-        qrPollInFlightRef.current = false;
-      }
-    }, 2_500);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(intervalId);
-    };
-  }, [activeTab, qrSession.password, qrSession.serviceName, qrStatus, refreshNow]);
-
-  const handlePairWithCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setWirelessFeedback(null);
-    setIsSubmittingWireless(true);
-    try {
-      const res = await deviceService.pairWirelessDevice(pairEndpoint, pairingCode);
-      if (res.ok) {
-        setWirelessFeedback({
-          type: "success",
-          text: res.data.message,
-        });
-        setPairingCode("");
-        if (res.data.connectedEndpoint) {
-          setConnectEndpoint(res.data.connectedEndpoint);
-        } else if (res.data.pairedEndpoint || pairEndpoint) {
-          const raw = res.data.pairedEndpoint || pairEndpoint;
-          const match = raw.match(/(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})/);
-          if (match) {
-            setPairedDeviceIp(match[1]);
-            setConnectEndpoint(`${match[1]}:`);
-          }
-        }
-        await refreshNow();
-      } else {
-        setWirelessFeedback({
-          type: "error",
-          text: res.error.message,
-          details: res.error.details,
-        });
-      }
-    } finally {
-      setIsSubmittingWireless(false);
-    }
-  };
-
-  const handleQuickConnect = async () => {
-    if (!pairedDeviceIp || !quickPort.trim()) return;
-    setIsConnectingQuick(true);
-    setWirelessFeedback(null);
-    try {
-      const fullEndpoint = `${pairedDeviceIp}:${quickPort.trim()}`;
-      const res = await deviceService.connectWirelessDevice(fullEndpoint);
-      if (res.ok) {
-        setQrStatus("paired_connected");
-        setQrMessage(`Dispositivo conectado en ${fullEndpoint}.`);
-        setWirelessFeedback({
-          type: "success",
-          text: `Conectado exitosamente a ${fullEndpoint}.`,
-        });
-        await refreshNow();
-      } else {
-        setWirelessFeedback({
-          type: "error",
-          text: res.error.message,
-          details: res.error.details,
-        });
-      }
-    } finally {
-      setIsConnectingQuick(false);
-    }
-  };
-
-  const handleDirectConnect = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setWirelessFeedback(null);
-    setIsSubmittingWireless(true);
-    try {
-      const res = await deviceService.connectWirelessDevice(connectEndpoint);
-      if (res.ok) {
-        setWirelessFeedback({
-          type: "success",
-          text: res.data.message,
-        });
-        await refreshNow();
-      } else {
-        setWirelessFeedback({
-          type: "error",
-          text: res.error.message,
-          details: res.error.details,
-        });
-      }
-    } finally {
-      setIsSubmittingWireless(false);
-    }
-  };
+  const {
+    activeTab,
+    setActiveTab,
+    qrSession,
+    qrStatus,
+    qrMessage,
+    pairedDeviceIp,
+    quickPort,
+    setQuickPort,
+    isConnectingQuick,
+    pairEndpoint,
+    setPairEndpoint,
+    pairingCode,
+    setPairingCode,
+    connectEndpoint,
+    setConnectEndpoint,
+    isSubmitting: isSubmittingWireless,
+    feedback: wirelessFeedback,
+    handleRegenerateQr,
+    handleConnectEndpoint,
+    handlePairWithCode,
+    handleQuickPortConnect: handleQuickConnect,
+  } = useWirelessPairing({
+    isAdbAvailable: adbStatus === null ? true : adbStatus.available,
+    onSelectDevice: selectDevice,
+    onRefreshDevices: refreshNow,
+  });
 
   return (
     <div className="grid grid-cols-12 gap-4 h-full w-full min-h-0 min-w-0">
@@ -429,10 +262,7 @@ export function DeviceAndAdbConfigView({ adbState }: DeviceAndAdbConfigViewProps
             <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-raven-bg border border-raven-border shrink-0">
               <button
                 type="button"
-                onClick={() => {
-                  setActiveTab("qr");
-                  setWirelessFeedback(null);
-                }}
+                onClick={() => setActiveTab("qr")}
                 className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[11.5px] font-medium transition-all ${
                   activeTab === "qr"
                     ? "bg-raven-accent text-[#0A0A0D] font-semibold"
@@ -445,10 +275,7 @@ export function DeviceAndAdbConfigView({ adbState }: DeviceAndAdbConfigViewProps
 
               <button
                 type="button"
-                onClick={() => {
-                  setActiveTab("code");
-                  setWirelessFeedback(null);
-                }}
+                onClick={() => setActiveTab("code")}
                 className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[11.5px] font-medium transition-all ${
                   activeTab === "code"
                     ? "bg-raven-accent text-[#0A0A0D] font-semibold"
@@ -461,10 +288,7 @@ export function DeviceAndAdbConfigView({ adbState }: DeviceAndAdbConfigViewProps
 
               <button
                 type="button"
-                onClick={() => {
-                  setActiveTab("connect");
-                  setWirelessFeedback(null);
-                }}
+                onClick={() => setActiveTab("connect")}
                 className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[11.5px] font-medium transition-all ${
                   activeTab === "connect"
                     ? "bg-raven-accent text-[#0A0A0D] font-semibold"
@@ -588,7 +412,10 @@ export function DeviceAndAdbConfigView({ adbState }: DeviceAndAdbConfigViewProps
             {/* Tab 2: 6-Digit Pairing Code (`adb pair`) */}
             {activeTab === "code" && (
               <form
-                onSubmit={(e) => void handlePairWithCode(e)}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handlePairWithCode();
+                }}
                 className="flex-1 flex flex-col justify-between rounded-xl bg-raven-elevated/60 border border-raven-border p-4 space-y-3"
               >
                 <div className="space-y-3">
@@ -660,7 +487,10 @@ export function DeviceAndAdbConfigView({ adbState }: DeviceAndAdbConfigViewProps
             {/* Tab 3: Direct `adb connect` */}
             {activeTab === "connect" && (
               <form
-                onSubmit={(e) => void handleDirectConnect(e)}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleConnectEndpoint(connectEndpoint);
+                }}
                 className="flex-1 flex flex-col justify-between rounded-xl bg-raven-elevated/60 border border-raven-border p-4 space-y-3"
               >
                 <div className="space-y-3">
@@ -723,11 +553,6 @@ export function DeviceAndAdbConfigView({ adbState }: DeviceAndAdbConfigViewProps
                 }`}
               >
                 <div className="font-semibold">{wirelessFeedback.text}</div>
-                {wirelessFeedback.details && (
-                  <div className="text-[10px] font-mono opacity-85 break-all">
-                    {wirelessFeedback.details}
-                  </div>
-                )}
               </div>
             )}
           </div>
