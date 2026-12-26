@@ -1,134 +1,204 @@
 import {
-  ChevronDown,
   Disc3,
   FastForward,
-  Headphones,
+  Music2,
   Pause,
   Play,
-  Repeat,
+  RefreshCw,
   Rewind,
-  Shuffle,
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type {
+  DeviceMediaSessionSnapshot,
+  MediaControlAction,
+} from "../../../services/ipc/contracts";
+import { diagnosticsIpcService } from "../../../services/ipc/diagnosticsIpc.service";
 
-export function MediaPlaybackWidget() {
-  const [isPlaying, setIsPlaying] = useState<boolean>(true);
-  const [progress] = useState<number>(65);
+interface MediaPlaybackWidgetProps {
+  selectedSerial?: string | null;
+  isDeviceAuthorized?: boolean;
+  onActionCompleted?: () => void;
+}
+
+export function MediaPlaybackWidget({
+  selectedSerial = null,
+  isDeviceAuthorized = false,
+  onActionCompleted,
+}: MediaPlaybackWidgetProps) {
+  const [session, setSession] = useState<DeviceMediaSessionSnapshot | null>(
+    null,
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isDispatching, setIsDispatching] = useState<boolean>(false);
+
+  const fetchMediaSession = useCallback(async () => {
+    if (!selectedSerial || !isDeviceAuthorized) {
+      setSession(null);
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const res = await diagnosticsIpcService.getMediaSession(selectedSerial);
+      if (res.ok) {
+        setSession(res.data);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [selectedSerial, isDeviceAuthorized]);
+
+  useEffect(() => {
+    void fetchMediaSession();
+  }, [fetchMediaSession]);
+
+  const handleDispatch = async (action: MediaControlAction) => {
+    if (!selectedSerial || !isDeviceAuthorized || isDispatching) return;
+    setIsDispatching(true);
+    try {
+      const res = await diagnosticsIpcService.dispatchMediaAction(
+        action,
+        selectedSerial,
+      );
+      if (res.ok) {
+        onActionCompleted?.();
+        window.setTimeout(() => {
+          void fetchMediaSession();
+        }, 350);
+      }
+    } finally {
+      setIsDispatching(false);
+    }
+  };
+
+  const hasSession = Boolean(session?.hasActiveSession);
+  const isPlaying = session?.playbackState === "playing";
 
   return (
     <div className="relative h-full w-full rounded-[24px] bg-m3-surface-container border border-m3-outline-variant/60 p-4 hover:border-m3-outline transition-all flex flex-col justify-between overflow-hidden">
-      {/* Background ambient glow using theme accent */}
+      {/* Background ambient glow */}
       <div
         className="absolute -top-12 -right-12 w-36 h-36 rounded-full blur-2xl opacity-15 pointer-events-none"
         style={{
-          background: "radial-gradient(circle, var(--color-raven-accent) 0%, transparent 70%)",
+          background:
+            "radial-gradient(circle, var(--color-m3-primary) 0%, transparent 70%)",
         }}
       />
 
-      {/* Top Header: Source & Output Device Selector */}
+      {/* Top Header */}
       <div className="flex items-center justify-between text-[11px] mb-1">
-        <div className="flex items-center gap-1.5 font-medium text-raven-success">
-          <span className="w-2 h-2 rounded-full bg-raven-success animate-pulse" />
-          <span>Spotify Connect</span>
+        <div className="flex items-center gap-1.5 font-medium text-m3-on-surface">
+          <span
+            className={`w-2 h-2 rounded-full ${
+              isPlaying
+                ? "bg-raven-success animate-pulse"
+                : hasSession
+                  ? "bg-m3-tertiary"
+                  : "bg-m3-outline-variant"
+            }`}
+          />
+          <span>{hasSession ? session?.appLabel : "Control Multimedia"}</span>
         </div>
 
-        <button
-          type="button"
-          className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-raven-elevated hover:bg-raven-surface border border-raven-border text-[10.5px] text-raven-muted hover:text-raven-text transition-colors cursor-pointer"
-        >
-          <Headphones className="w-3 h-3 text-raven-accent" />
-          <span>Reproducir en PC</span>
-          <ChevronDown className="w-3 h-3 opacity-60" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          <span className="px-2 py-0.5 rounded-full bg-m3-surface-container-high border border-m3-outline-variant/60 text-[10px] text-m3-on-surface-variant">
+            {isPlaying ? "Reproduciendo" : hasSession ? "En pausa" : "ADB Media"}
+          </span>
+          <button
+            type="button"
+            onClick={() => void fetchMediaSession()}
+            disabled={!isDeviceAuthorized || isLoading}
+            aria-label="Actualizar sesión multimedia"
+            title="Actualizar sesión multimedia"
+            className="p-1 rounded-full text-m3-on-surface-variant hover:text-m3-on-surface hover:bg-m3-surface-container-high transition-colors cursor-pointer disabled:opacity-40"
+          >
+            <RefreshCw
+              className={`w-3 h-3 ${isLoading ? "animate-spin text-m3-primary" : ""}`}
+            />
+          </button>
+        </div>
       </div>
 
       {/* Center: Track Art & Meta */}
-      <div className="flex items-center gap-3.5 my-auto">
-        {/* Album Artwork thumbnail */}
-        <div className="relative w-12 h-12 rounded-xl bg-gradient-to-br from-raven-elevated to-raven-surface border border-raven-border flex items-center justify-center shrink-0 shadow-md overflow-hidden group">
-          <Disc3
-            className={`w-7 h-7 text-raven-accent ${
-              isPlaying ? "animate-spin [animation-duration:6s]" : ""
-            }`}
-          />
-        </div>
+      {hasSession && session ? (
+        <div className="flex items-center gap-3.5 my-auto">
+          <div className="relative w-12 h-12 rounded-2xl bg-m3-surface-container-high border border-m3-outline-variant/60 flex items-center justify-center shrink-0">
+            <Disc3
+              className={`w-7 h-7 text-m3-primary ${
+                isPlaying ? "animate-spin [animation-duration:6s]" : ""
+              }`}
+            />
+          </div>
 
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h4 className="text-[13.5px] font-bold text-raven-text truncate leading-tight">
-              Intro (Infected World)
+          <div className="min-w-0 flex-1">
+            <h4 className="text-[13.5px] font-semibold text-m3-on-surface truncate leading-tight">
+              {session.title || "Pista sin título"}
             </h4>
-          </div>
-          <p className="text-[11px] text-raven-muted truncate mt-0.5">
-            Sickick • Trap Symphony Remix
-          </p>
-          <div className="mt-1">
-            <span className="px-2 py-0.5 rounded bg-raven-success/15 border border-raven-success/25 text-[9px] font-semibold text-raven-success tracking-wider">
-              Hi-Res Lossless 24-bit
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom: Progress Bar & Transport Controls */}
-      <div className="mt-2 flex flex-col gap-1.5">
-        {/* Progress bar */}
-        <div className="relative w-full h-1.5 bg-raven-elevated rounded-full overflow-hidden cursor-pointer group">
-          <div
-            className="h-full bg-gradient-to-r from-raven-accent to-raven-gold rounded-full relative"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-
-        {/* Timestamps */}
-        <div className="flex items-center justify-between text-[10px] text-raven-muted font-mono leading-none">
-          <span>2:18</span>
-          <span>-1:18</span>
-        </div>
-
-        {/* Media Buttons */}
-        <div className="flex items-center justify-between px-3 pt-0.5">
-          <button
-            type="button"
-            className="text-raven-muted hover:text-raven-text transition-colors cursor-pointer"
-            title="Aleatorio"
-          >
-            <Shuffle className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            className="text-raven-muted hover:text-raven-text transition-colors cursor-pointer"
-            title="Anterior"
-          >
-            <Rewind className="w-4 h-4 fill-current" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsPlaying(!isPlaying)}
-            className="w-8 h-8 rounded-full bg-raven-text text-raven-bg flex items-center justify-center hover:scale-105 active:scale-95 transition-all shadow-md cursor-pointer"
-            title={isPlaying ? "Pausar" : "Reproducir"}
-          >
-            {isPlaying ? (
-              <Pause className="w-4 h-4 fill-current" />
-            ) : (
-              <Play className="w-4 h-4 fill-current ml-0.5" />
+            <p className="text-[11px] text-m3-on-surface-variant truncate mt-0.5">
+              {session.artist || session.album || session.packageName}
+            </p>
+            {session.album && session.artist && (
+              <div className="mt-1">
+                <span className="px-2 py-0.5 rounded-full bg-m3-primary-container/60 text-[9.5px] font-medium text-m3-on-primary-container truncate inline-block max-w-full">
+                  {session.album}
+                </span>
+              </div>
             )}
-          </button>
-          <button
-            type="button"
-            className="text-raven-muted hover:text-raven-text transition-colors cursor-pointer"
-            title="Siguiente"
-          >
-            <FastForward className="w-4 h-4 fill-current" />
-          </button>
-          <button
-            type="button"
-            className="text-raven-muted hover:text-raven-text transition-colors cursor-pointer"
-            title="Repetir"
-          >
-            <Repeat className="w-3.5 h-3.5" />
-          </button>
+          </div>
         </div>
+      ) : (
+        <div className="flex items-center gap-3 my-auto py-2 text-m3-on-surface-variant">
+          <div className="w-11 h-11 rounded-2xl bg-m3-surface-container-high border border-m3-outline-variant/50 flex items-center justify-center shrink-0">
+            <Music2 className="w-5 h-5 opacity-70" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[12.5px] font-medium text-m3-on-surface">
+              Sin reproducción activa
+            </div>
+            <div className="text-[11px] text-m3-on-surface-variant">
+              Abre Spotify, YouTube o música en tu móvil.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom: Transport Controls */}
+      <div className="mt-2 pt-2.5 border-t border-m3-outline-variant/40 flex items-center justify-center gap-6">
+        <button
+          type="button"
+          onClick={() => void handleDispatch("previous")}
+          disabled={!isDeviceAuthorized || isDispatching}
+          aria-label="Anterior"
+          title="Anterior"
+          className="p-2 rounded-full text-m3-on-surface-variant hover:text-m3-on-surface hover:bg-m3-surface-container-high transition-colors cursor-pointer disabled:opacity-40"
+        >
+          <Rewind className="w-4 h-4 fill-current" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void handleDispatch(isPlaying ? "pause" : "play_pause")}
+          disabled={!isDeviceAuthorized || isDispatching}
+          aria-label={isPlaying ? "Pausar" : "Reproducir"}
+          title={isPlaying ? "Pausar" : "Reproducir"}
+          className="w-9 h-9 rounded-full bg-m3-primary text-m3-on-primary flex items-center justify-center hover:opacity-90 active:scale-95 transition-all shadow-sm cursor-pointer disabled:opacity-40"
+        >
+          {isPlaying ? (
+            <Pause className="w-4 h-4 fill-current" />
+          ) : (
+            <Play className="w-4 h-4 fill-current ml-0.5" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void handleDispatch("next")}
+          disabled={!isDeviceAuthorized || isDispatching}
+          aria-label="Siguiente"
+          title="Siguiente"
+          className="p-2 rounded-full text-m3-on-surface-variant hover:text-m3-on-surface hover:bg-m3-surface-container-high transition-colors cursor-pointer disabled:opacity-40"
+        >
+          <FastForward className="w-4 h-4 fill-current" />
+        </button>
       </div>
     </div>
   );

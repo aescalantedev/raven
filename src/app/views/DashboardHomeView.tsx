@@ -55,7 +55,11 @@ export function DashboardHomeView({
           />
         </div>
         <div className="lg:col-span-5 flex">
-          <MediaPlaybackWidget />
+          <MediaPlaybackWidget
+            selectedSerial={selectedSerial}
+            isDeviceAuthorized={isAuthorized}
+            onActionCompleted={() => setActivityRefreshKey(String(Date.now()))}
+          />
         </div>
       </div>
 

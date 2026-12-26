@@ -32,7 +32,10 @@ use commands::device_commands::{
     get_adb_device_details, get_adb_environment_status, list_adb_devices, pair_wireless_device,
     poll_qr_pairing_session, select_adb_device, send_adb_keyevent, set_adb_custom_path,
 };
-use commands::diagnostics_commands::{get_device_diagnostics, get_device_notifications};
+use commands::diagnostics_commands::{
+    dispatch_device_media_action, get_device_diagnostics, get_device_media_session,
+    get_device_notifications, get_hardware_toggles_state,
+};
 use commands::files_commands::{
     cancel_file_transfer, create_android_directory, delete_android_entry,
     get_android_path_metadata, list_android_directory, list_local_directory, pick_upload_file,
@@ -164,6 +167,9 @@ pub fn run() {
             reveal_media_capture,
             get_device_diagnostics,
             get_device_notifications,
+            get_device_media_session,
+            dispatch_device_media_action,
+            get_hardware_toggles_state,
             get_recent_activity_logs,
             clear_activity_logs,
             export_activity_logs,

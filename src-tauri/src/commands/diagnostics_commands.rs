@@ -1,3 +1,7 @@
+use crate::diagnostics::media::{
+    DeviceMediaSessionSnapshot, HardwareTogglesState, dispatch_media_action,
+    fetch_device_media_session, fetch_hardware_toggles_state,
+};
 use crate::diagnostics::models::SystemDiagnosticsSnapshot;
 use crate::diagnostics::notifications::{DeviceNotificationsSnapshot, fetch_device_notifications};
 use crate::diagnostics::service::DiagnosticsService;
@@ -47,4 +51,32 @@ pub async fn get_device_notifications(
 ) -> Result<DeviceNotificationsSnapshot, AdbServiceError> {
     let (custom_adb, target_serial, _) = resolve_adb_and_serial(&state, serial)?;
     fetch_device_notifications(custom_adb.as_deref(), &target_serial).await
+}
+
+#[tauri::command]
+pub async fn get_device_media_session(
+    state: State<'_, AppState>,
+    serial: Option<String>,
+) -> Result<DeviceMediaSessionSnapshot, AdbServiceError> {
+    let (custom_adb, target_serial, _) = resolve_adb_and_serial(&state, serial)?;
+    fetch_device_media_session(custom_adb.as_deref(), &target_serial).await
+}
+
+#[tauri::command]
+pub async fn dispatch_device_media_action(
+    state: State<'_, AppState>,
+    action: String,
+    serial: Option<String>,
+) -> Result<(), AdbServiceError> {
+    let (custom_adb, target_serial, _) = resolve_adb_and_serial(&state, serial)?;
+    dispatch_media_action(custom_adb.as_deref(), &target_serial, &action).await
+}
+
+#[tauri::command]
+pub async fn get_hardware_toggles_state(
+    state: State<'_, AppState>,
+    serial: Option<String>,
+) -> Result<HardwareTogglesState, AdbServiceError> {
+    let (custom_adb, target_serial, _) = resolve_adb_and_serial(&state, serial)?;
+    fetch_hardware_toggles_state(custom_adb.as_deref(), &target_serial).await
 }

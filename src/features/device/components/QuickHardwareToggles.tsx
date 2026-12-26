@@ -5,8 +5,9 @@ import {
   Volume2,
   Wifi,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { deviceService } from "../../../services/ipc/deviceService";
+import { diagnosticsIpcService } from "../../../services/ipc/diagnosticsIpc.service";
 import { toolsIpcService } from "../../../services/ipc/toolsIpc.service";
 
 interface QuickHardwareTogglesProps {
@@ -21,10 +22,27 @@ export function QuickHardwareToggles({
   onActionCompleted,
 }: QuickHardwareTogglesProps) {
   const [dndActive, setDndActive] = useState<boolean>(false);
-  const [wifiActive, setWifiActive] = useState<boolean>(true);
-  const [btActive, setBtActive] = useState<boolean>(true);
+  const [wifiActive, setWifiActive] = useState<boolean>(false);
+  const [btActive, setBtActive] = useState<boolean>(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!selectedSerial || !isDeviceAuthorized) return;
+    let mounted = true;
+    void diagnosticsIpcService
+      .getHardwareTogglesState(selectedSerial)
+      .then((res) => {
+        if (mounted && res.ok) {
+          setWifiActive(res.data.wifiEnabled);
+          setBtActive(res.data.bluetoothEnabled);
+          setDndActive(res.data.dndEnabled);
+        }
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [selectedSerial, isDeviceAuthorized]);
 
   const showToast = (text: string, isError = false) => {
     setToast({ text, isError });

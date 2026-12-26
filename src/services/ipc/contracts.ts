@@ -382,6 +382,9 @@ export type RegisteredIpcCommand =
   | "reveal_media_capture"
   | "get_device_diagnostics"
   | "get_device_notifications"
+  | "get_device_media_session"
+  | "dispatch_device_media_action"
+  | "get_hardware_toggles_state"
   | "get_recent_activity_logs"
   | "clear_activity_logs"
   | "export_activity_logs"
@@ -639,4 +642,28 @@ export interface DeviceNotificationsSnapshot {
   canReply: boolean;
   items: DeviceNotificationItem[];
   fetchedAtEpochMs: number;
+}
+
+export type MediaControlAction =
+  | "play"
+  | "pause"
+  | "play_pause"
+  | "next"
+  | "previous";
+
+export interface DeviceMediaSessionSnapshot {
+  hasActiveSession: boolean;
+  packageName: string | null;
+  appLabel: string;
+  title: string;
+  artist: string;
+  album: string;
+  playbackState: "playing" | "paused" | "stopped" | "unknown" | string;
+  fetchedAtEpochMs: number;
+}
+
+export interface HardwareTogglesState {
+  wifiEnabled: boolean;
+  bluetoothEnabled: boolean;
+  dndEnabled: boolean;
 }
