@@ -56,6 +56,12 @@ export const deviceService = {
     });
   },
 
+  async disconnectWirelessDevice(endpoint: string): Promise<IpcResult<void>> {
+    return invokeIpcCommand<void>("disconnect_wireless_device", {
+      endpoint,
+    });
+  },
+
   async pollQrPairingSession(
     serviceName: string,
     password: string,
@@ -77,7 +83,15 @@ export const deviceService = {
   },
 
   async executeSystemAction(
-    action: "expand_notifications" | "collapse_panels",
+    action:
+      | "expand_notifications"
+      | "collapse_panels"
+      | "wifi_on"
+      | "wifi_off"
+      | "bluetooth_on"
+      | "bluetooth_off"
+      | "dnd_on"
+      | "dnd_off",
     serial?: string | null,
   ): Promise<IpcResult<void>> {
     return invokeIpcCommand<void>("execute_adb_system_action", {

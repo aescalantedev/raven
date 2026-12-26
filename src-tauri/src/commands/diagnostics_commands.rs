@@ -1,5 +1,6 @@
 use tauri::State;
 use crate::diagnostics::models::SystemDiagnosticsSnapshot;
+use crate::diagnostics::notifications::{fetch_device_notifications, DeviceNotificationsSnapshot};
 use crate::diagnostics::service::DiagnosticsService;
 use crate::process::external_runner::{AdbErrorCode, AdbServiceError};
 use crate::state::app_state::AppState;
@@ -37,4 +38,13 @@ pub async fn get_device_diagnostics(
 ) -> Result<SystemDiagnosticsSnapshot, AdbServiceError> {
     let (custom_adb, target_serial, label) = resolve_adb_and_serial(&state, serial)?;
     DiagnosticsService::collect_snapshot(custom_adb.as_deref(), &target_serial, label).await
+}
+
+#[tauri::command]
+pub async fn get_device_notifications(
+    state: State<'_, AppState>,
+    serial: Option<String>,
+) -> Result<DeviceNotificationsSnapshot, AdbServiceError> {
+    let (custom_adb, target_serial, _) = resolve_adb_and_serial(&state, serial)?;
+    fetch_device_notifications(custom_adb.as_deref(), &target_serial).await
 }

@@ -16,7 +16,7 @@ export function MediaPlaybackWidget() {
   const [progress] = useState<number>(65);
 
   return (
-    <div className="relative h-full w-full rounded-2xl bg-gradient-to-br from-raven-surface via-raven-surface/85 to-raven-elevated/70 border border-raven-border p-4 shadow-sm hover:border-raven-accent/30 transition-all flex flex-col justify-between overflow-hidden">
+    <div className="relative h-full w-full rounded-[24px] bg-m3-surface-container border border-m3-outline-variant/60 p-4 hover:border-m3-outline transition-all flex flex-col justify-between overflow-hidden">
       {/* Background ambient glow using theme accent */}
       <div
         className="absolute -top-12 -right-12 w-36 h-36 rounded-full blur-2xl opacity-15 pointer-events-none"

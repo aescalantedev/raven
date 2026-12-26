@@ -13,9 +13,14 @@ import {
   Wrench,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { NAVIGATION_GROUP_LABELS } from "../../app/navigation";
 import ravenLogo from "../../assets/raven-logo.png";
 import type { AdbEnvironmentStatus } from "../../services/ipc/contracts";
-import type { NavigationModuleId, NavigationModuleItem } from "../../types/navigation.types";
+import type {
+  NavigationGroupId,
+  NavigationModuleId,
+  NavigationModuleItem,
+} from "../../types/navigation.types";
 
 interface SidebarProps {
   modules: NavigationModuleItem[];
@@ -23,13 +28,16 @@ interface SidebarProps {
   onSelectModule: (id: NavigationModuleId) => void;
   adbStatus: AdbEnvironmentStatus | null;
   connectedDevicesCount: number;
+  hasAuthorizedDevice: boolean;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
 }
 
 function renderModuleIcon(id: NavigationModuleId, isActive: boolean): ReactNode {
   const cls = `w-4 h-4 shrink-0 transition-colors ${
-    isActive ? "text-raven-accent" : "text-raven-muted group-hover:text-raven-text"
+    isActive
+      ? "text-m3-on-primary-container"
+      : "text-m3-on-surface-variant group-hover:text-m3-on-surface"
   }`;
 
   switch (id) {
@@ -56,12 +64,19 @@ function renderModuleIcon(id: NavigationModuleId, isActive: boolean): ReactNode 
   }
 }
 
+const ORDERED_GROUPS: Exclude<NavigationGroupId, "utility">[] = [
+  "control",
+  "manage",
+  "system",
+];
+
 export function Sidebar({
   modules,
   activeModule,
   onSelectModule,
   adbStatus,
   connectedDevicesCount,
+  hasAuthorizedDevice,
   isCollapsed,
   onToggleCollapse,
 }: SidebarProps) {
@@ -80,27 +95,64 @@ export function Sidebar({
         : `v${adbStatus.version ?? "activo"} · Listo para usar`
       : "Configurar ruta en Ajustes";
 
+  const utilityModules = modules.filter((m) => m.group === "utility");
+
+  const renderNavButton = (item: NavigationModuleItem) => {
+    const isActive = item.id === activeModule;
+    const needsDevice = Boolean(item.requiresDevice && !hasAuthorizedDevice);
+
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => onSelectModule(item.id)}
+        title={
+          isCollapsed
+            ? `${item.label}${needsDevice ? " (requiere dispositivo)" : ""}`
+            : undefined
+        }
+        className={`group relative w-full flex items-center rounded-full text-[12.5px] font-medium transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-m3-primary ${
+          isCollapsed ? "justify-center h-10 px-0" : "justify-between px-3.5 py-2"
+        } ${
+          isActive
+            ? "bg-m3-primary-container text-m3-on-primary-container shadow-sm"
+            : needsDevice
+              ? "text-m3-on-surface-variant/65 hover:text-m3-on-surface hover:bg-m3-surface-container-high/50"
+              : "text-m3-on-surface-variant hover:text-m3-on-surface hover:bg-m3-surface-container-high/70"
+        }`}
+      >
+        <span className={`flex items-center min-w-0 ${isCollapsed ? "" : "gap-3"}`}>
+          {renderModuleIcon(item.id, isActive)}
+          {!isCollapsed && <span className="truncate">{item.label}</span>}
+        </span>
+
+        {!isCollapsed && needsDevice && !isActive && (
+          <span
+            className="w-1.5 h-1.5 rounded-full bg-m3-outline-variant shrink-0"
+            title="Requiere dispositivo autorizado"
+          />
+        )}
+      </button>
+    );
+  };
+
   return (
     <aside
-      className={`shrink-0 h-full bg-raven-bg border-r border-raven-border flex flex-col justify-between py-4 select-none transition-all duration-300 ease-in-out ${
-        isCollapsed ? "w-[68px] px-2" : "w-[216px] px-3"
+      className={`shrink-0 h-full bg-m3-surface-container-low border-r border-m3-outline-variant/50 flex flex-col justify-between py-4 select-none transition-all duration-300 ease-in-out ${
+        isCollapsed ? "w-[72px] px-2" : "w-[228px] px-3"
       }`}
     >
       {/* Brand header */}
-      <div className="flex flex-col min-h-0">
+      <div className="flex flex-col min-h-0 flex-1">
         <div
-          className={`flex items-center pb-3.5 border-b border-raven-border/70 ${
+          className={`flex items-center pb-3.5 border-b border-m3-outline-variant/50 ${
             isCollapsed
               ? "flex-col gap-2 justify-center px-0 text-center"
               : "justify-between px-1.5"
           }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className={`rounded-xl bg-[#0D0C12] border border-raven-border/80 overflow-hidden flex items-center justify-center shrink-0 transition-all ${
-                isCollapsed ? "w-9 h-9" : "w-9 h-9"
-              }`}
-            >
+            <div className="w-9 h-9 rounded-2xl bg-[#0D0C12] border border-m3-outline-variant/60 overflow-hidden flex items-center justify-center shrink-0">
               <img
                 src={ravenLogo}
                 alt="Raven Logo"
@@ -109,10 +161,10 @@ export function Sidebar({
             </div>
             {!isCollapsed && (
               <div className="min-w-0">
-                <div className="text-[13.5px] font-semibold tracking-[0.22em] text-raven-gold leading-none">
+                <div className="text-[13.5px] font-semibold tracking-[0.22em] text-m3-tertiary leading-none">
                   RAVEN
                 </div>
-                <div className="text-[9.5px] text-raven-muted tracking-wide mt-1 truncate">
+                <div className="text-[9.5px] text-m3-on-surface-variant tracking-wide mt-1 truncate">
                   Device Control
                 </div>
               </div>
@@ -123,7 +175,7 @@ export function Sidebar({
             type="button"
             onClick={onToggleCollapse}
             title={isCollapsed ? "Expandir panel lateral" : "Colapsar panel lateral"}
-            className="p-1.5 rounded-lg text-raven-muted hover:text-raven-text hover:bg-raven-surface transition-colors cursor-pointer shrink-0"
+            className="p-1.5 rounded-full text-m3-on-surface-variant hover:text-m3-on-surface hover:bg-m3-surface-container-high transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-m3-primary"
             aria-label={isCollapsed ? "Expandir panel lateral" : "Colapsar panel lateral"}
           >
             {isCollapsed ? (
@@ -134,69 +186,53 @@ export function Sidebar({
           </button>
         </div>
 
-        {/* Navigation list */}
+        {/* Grouped Navigation list */}
         <nav
           aria-label="Navegación principal"
-          className="mt-3.5 space-y-1 overflow-y-auto raven-scroll pr-0.5"
+          className="mt-3 flex-1 overflow-y-auto raven-scroll pr-0.5 space-y-3.5"
         >
-          {modules.map((item) => {
-            const isActive = item.id === activeModule;
+          {ORDERED_GROUPS.map((groupId) => {
+            const groupItems = modules.filter((m) => m.group === groupId);
+            if (groupItems.length === 0) return null;
             return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onSelectModule(item.id)}
-                title={isCollapsed ? item.label : undefined}
-                className={`group relative w-full flex items-center rounded-lg text-[12.5px] font-medium transition-all ${
-                  isCollapsed
-                    ? "justify-center h-10 px-0"
-                    : "gap-3 px-3 py-2"
-                } ${
-                  isActive
-                    ? "bg-gradient-to-r from-raven-accent/22 to-raven-accent/8 text-raven-text border border-raven-accent/35 shadow-[0_0_20px_rgba(155,131,245,0.12)]"
-                    : "text-raven-muted hover:text-raven-text hover:bg-raven-surface/70 border border-transparent"
-                }`}
-              >
-                {isActive && isCollapsed && (
-                  <span className="absolute left-1 top-2 bottom-2 w-1 rounded-full bg-raven-accent" />
+              <div key={groupId} className="space-y-1">
+                {!isCollapsed ? (
+                  <div className="px-3 text-[10px] font-semibold uppercase tracking-wider text-m3-on-surface-variant/70">
+                    {NAVIGATION_GROUP_LABELS[groupId]}
+                  </div>
+                ) : (
+                  <div className="mx-3 border-t border-m3-outline-variant/40 my-1" />
                 )}
-                {renderModuleIcon(item.id, isActive)}
-                {!isCollapsed && <span className="truncate">{item.label}</span>}
-              </button>
+                <div className="space-y-0.5">{groupItems.map(renderNavButton)}</div>
+              </div>
             );
           })}
         </nav>
       </div>
 
-      {/* Bottom ADB daemon status card */}
-      <div className="mt-3 pt-3 border-t border-raven-border/70">
+      {/* Bottom utility item + ADB daemon status card */}
+      <div className="mt-3 pt-2.5 border-t border-m3-outline-variant/50 space-y-2">
+        {utilityModules.map(renderNavButton)}
+
         <button
           type="button"
           onClick={() => onSelectModule(isAdbAvailable ? "device" : "settings")}
-          title={`${statusTitle} · ${statusSubtitle}`}
-          className={`w-full text-left rounded-xl bg-raven-surface hover:bg-raven-elevated border border-raven-border transition-colors cursor-pointer flex items-center ${
-            isCollapsed
-              ? "justify-center h-10 px-0"
-              : "px-3 py-2.5 gap-2.5"
+          title={isCollapsed ? `${statusTitle} — ${statusSubtitle}` : undefined}
+          className={`w-full text-left rounded-2xl bg-m3-surface-container hover:bg-m3-surface-container-high border border-m3-outline-variant/60 transition-colors cursor-pointer flex items-center focus-visible:outline-2 focus-visible:outline-m3-primary ${
+            isCollapsed ? "justify-center p-2.5" : "gap-2.5 px-3 py-2.5"
           }`}
         >
-          <div
-            className={`relative flex items-center justify-center w-5 h-5 rounded-full shrink-0 ${
-              isAdbAvailable ? "bg-raven-success/15" : "bg-raven-error/15"
+          <span
+            className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+              isAdbAvailable ? "bg-raven-success" : "bg-m3-error"
             }`}
-          >
-            <span
-              className={`w-2.5 h-2.5 rounded-full ${
-                isAdbAvailable ? "bg-raven-success" : "bg-raven-error"
-              }`}
-            />
-          </div>
+          />
           {!isCollapsed && (
             <div className="min-w-0">
-              <div className="text-[11.5px] font-semibold text-raven-text leading-tight truncate">
+              <div className="text-[11.5px] font-semibold text-m3-on-surface leading-tight truncate">
                 {statusTitle}
               </div>
-              <div className="text-[10px] text-raven-muted leading-tight mt-0.5 truncate">
+              <div className="text-[10px] text-m3-on-surface-variant mt-0.5 truncate">
                 {statusSubtitle}
               </div>
             </div>

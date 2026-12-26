@@ -319,6 +319,28 @@ impl AdbService {
         ))
     }
 
+    /// Disconnects a wireless ADB endpoint (`adb disconnect <endpoint>`).
+    pub async fn disconnect_wireless(
+        custom_path: Option<&str>,
+        raw_endpoint: &str,
+    ) -> Result<(), AdbServiceError> {
+        let serial = validate_serial(raw_endpoint)?;
+        let (binary_path, _) = resolve_adb_binary(custom_path)?;
+
+        let args = ["disconnect", serial.as_str()];
+        let _ = run_adb_command(&binary_path, &args, ADB_QUERY_TIMEOUT_MS).await?;
+
+        crate::activity::logger::ActivityLogger::log(
+            "adb_command",
+            "Dispositivo Wi-Fi desconectado",
+            format!("Endpoint: {serial}"),
+            Some(serial),
+            "success",
+        );
+
+        Ok(())
+    }
+
     /// Pairs with an Android 11+ wireless debugging endpoint (`adb pair <IP:Port> <Code>`)
     /// and attempts automatic `adb connect` via mDNS discovery on the same IP.
     pub async fn pair_wireless(
@@ -485,7 +507,7 @@ impl AdbService {
         Ok(())
     }
 
-    /// Executes a predefined system UI action via ADB (`expand_notifications`, `collapse_panels`, `rotate`).
+    /// Executes a predefined system UI or hardware toggle action via ADB.
     pub async fn execute_system_action(
         custom_path: Option<&str>,
         raw_serial: &str,
@@ -494,29 +516,47 @@ impl AdbService {
         let serial = validate_serial(raw_serial)?;
         let (binary_path, _) = resolve_adb_binary(custom_path)?;
 
-        let output = match action {
-            "expand_notifications" => {
-                let args = [
-                    "-s",
-                    serial.as_str(),
-                    "shell",
-                    "cmd",
-                    "statusbar",
-                    "expand-notifications",
-                ];
-                run_adb_command(&binary_path, &args, ADB_QUERY_TIMEOUT_MS).await?
-            }
-            "collapse_panels" => {
-                let args = [
-                    "-s",
-                    serial.as_str(),
-                    "shell",
-                    "cmd",
-                    "statusbar",
-                    "collapse",
-                ];
-                run_adb_command(&binary_path, &args, ADB_QUERY_TIMEOUT_MS).await?
-            }
+        let args: Vec<&str> = match action {
+            "expand_notifications" => vec![
+                "-s",
+                serial.as_str(),
+                "shell",
+                "cmd",
+                "statusbar",
+                "expand-notifications",
+            ],
+            "collapse_panels" => vec![
+                "-s",
+                serial.as_str(),
+                "shell",
+                "cmd",
+                "statusbar",
+                "collapse",
+            ],
+            "wifi_on" => vec!["-s", serial.as_str(), "shell", "svc", "wifi", "enable"],
+            "wifi_off" => vec!["-s", serial.as_str(), "shell", "svc", "wifi", "disable"],
+            "bluetooth_on" => vec!["-s", serial.as_str(), "shell", "svc", "bluetooth", "enable"],
+            "bluetooth_off" => vec!["-s", serial.as_str(), "shell", "svc", "bluetooth", "disable"],
+            "dnd_on" => vec![
+                "-s",
+                serial.as_str(),
+                "shell",
+                "settings",
+                "put",
+                "global",
+                "zen_mode",
+                "1",
+            ],
+            "dnd_off" => vec![
+                "-s",
+                serial.as_str(),
+                "shell",
+                "settings",
+                "put",
+                "global",
+                "zen_mode",
+                "0",
+            ],
             _ => {
                 return Err(AdbServiceError::new(
                     AdbErrorCode::ExecutionFailed,
@@ -526,6 +566,8 @@ impl AdbService {
             }
         };
 
+        let output = run_adb_command(&binary_path, &args, ADB_QUERY_TIMEOUT_MS).await?;
+
         if output.exit_code != Some(0) {
             return Err(AdbServiceError::new(
                 AdbErrorCode::ExecutionFailed,
@@ -533,6 +575,14 @@ impl AdbService {
                 Some(output.stderr.trim().to_string()),
             ));
         }
+
+        crate::activity::logger::ActivityLogger::log(
+            "adb_command",
+            format!("Acción rápida: {action}"),
+            format!("Dispositivo: {serial}"),
+            Some(serial),
+            "success",
+        );
 
         Ok(())
     }

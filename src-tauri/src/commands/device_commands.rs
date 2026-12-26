@@ -89,6 +89,12 @@ pub async fn list_adb_devices(
             }
         }
 
+        if guard.active_device_serial.is_none() {
+            if let Some(first_auth) = devices.iter().find(|d| d.is_authorized) {
+                guard.active_device_serial = Some(first_auth.serial.clone());
+            }
+        }
+
         guard.active_device_serial.clone()
     };
 
@@ -172,6 +178,24 @@ pub async fn connect_wireless_device(
 ) -> Result<WirelessConnectionResult, AdbServiceError> {
     let custom_path = read_custom_adb_path(&state)?;
     AdbService::connect_wireless(custom_path.as_deref(), &endpoint).await
+}
+
+/// Disconnects a wireless ADB device (`adb disconnect <endpoint>`) and clears active selection if matched.
+#[tauri::command]
+pub async fn disconnect_wireless_device(
+    state: State<'_, AppState>,
+    endpoint: String,
+) -> Result<(), AdbServiceError> {
+    let custom_path = read_custom_adb_path(&state)?;
+    AdbService::disconnect_wireless(custom_path.as_deref(), &endpoint).await?;
+
+    if let Ok(mut guard) = state.registry.lock() {
+        if guard.active_device_serial.as_deref() == Some(endpoint.trim()) {
+            guard.active_device_serial = None;
+        }
+    }
+
+    Ok(())
 }
 
 /// Polls mDNS for an active QR pairing scan (`_adb-tls-pairing._tcp`) and automatically runs pair + connect.

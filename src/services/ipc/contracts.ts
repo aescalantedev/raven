@@ -345,6 +345,7 @@ export type RegisteredIpcCommand =
   | "get_adb_device_details"
   | "pair_wireless_device"
   | "connect_wireless_device"
+  | "disconnect_wireless_device"
   | "poll_qr_pairing_session"
   | "send_adb_keyevent"
   | "execute_adb_system_action"
@@ -380,6 +381,7 @@ export type RegisteredIpcCommand =
   | "open_media_capture"
   | "reveal_media_capture"
   | "get_device_diagnostics"
+  | "get_device_notifications"
   | "get_recent_activity_logs"
   | "clear_activity_logs"
   | "export_activity_logs"
@@ -619,4 +621,22 @@ export interface CameraSessionSnapshot {
   recordingElapsedSeconds: number;
   errorMessage: string | null;
   updatedAtEpochMs: number;
+}
+
+export interface DeviceNotificationItem {
+  id: string;
+  packageName: string;
+  appLabel: string;
+  title: string;
+  text: string;
+  postTimeEpochMs: number | null;
+  isOngoing: boolean;
+  source: "adb_readonly" | "companion_hybrid" | string;
+}
+
+export interface DeviceNotificationsSnapshot {
+  source: "adb_readonly" | "companion_hybrid" | string;
+  canReply: boolean;
+  items: DeviceNotificationItem[];
+  fetchedAtEpochMs: number;
 }

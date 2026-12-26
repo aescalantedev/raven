@@ -29,11 +29,11 @@ use commands::captures_commands::{
     reveal_media_capture, start_screen_recording, stop_screen_recording, take_device_screenshot,
 };
 use commands::device_commands::{
-    connect_wireless_device, execute_adb_system_action, get_adb_device_details,
-    get_adb_environment_status, list_adb_devices, pair_wireless_device, poll_qr_pairing_session,
-    select_adb_device, send_adb_keyevent, set_adb_custom_path,
+    connect_wireless_device, disconnect_wireless_device, execute_adb_system_action,
+    get_adb_device_details, get_adb_environment_status, list_adb_devices, pair_wireless_device,
+    poll_qr_pairing_session, select_adb_device, send_adb_keyevent, set_adb_custom_path,
 };
-use commands::diagnostics_commands::get_device_diagnostics;
+use commands::diagnostics_commands::{get_device_diagnostics, get_device_notifications};
 use commands::files_commands::{
     cancel_file_transfer, create_android_directory, delete_android_entry,
     get_android_path_metadata, list_android_directory, list_local_directory, pick_upload_file,
@@ -130,6 +130,7 @@ pub fn run() {
             get_adb_device_details,
             pair_wireless_device,
             connect_wireless_device,
+            disconnect_wireless_device,
             poll_qr_pairing_session,
             send_adb_keyevent,
             execute_adb_system_action,
@@ -165,6 +166,7 @@ pub fn run() {
             open_media_capture,
             reveal_media_capture,
             get_device_diagnostics,
+            get_device_notifications,
             get_recent_activity_logs,
             clear_activity_logs,
             export_activity_logs,

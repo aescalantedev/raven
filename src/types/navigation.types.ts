@@ -10,8 +10,12 @@ export type NavigationModuleId =
   | "tools"
   | "settings";
 
+export type NavigationGroupId = "control" | "manage" | "system" | "utility";
+
 export interface NavigationModuleItem {
   id: NavigationModuleId;
   label: string;
   description: string;
+  group: NavigationGroupId;
+  requiresDevice?: boolean;
 }

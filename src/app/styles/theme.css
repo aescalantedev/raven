@@ -1,17 +1,47 @@
 @import "tailwindcss";
 
 @theme {
-  --color-raven-bg: #0A0A0D;
-  --color-raven-surface: #17171E;
-  --color-raven-elevated: #20202A;
-  --color-raven-border: #292932;
-  --color-raven-accent: #9B83F5;
-  --color-raven-gold: #D9B37A;
-  --color-raven-text: #EAEAF0;
-  --color-raven-muted: #A0A0B3;
-  --color-raven-success: #4ADE80;
-  --color-raven-warning: #F5AE60;
-  --color-raven-error: #F87171;
+  /* Material 3 Dark Tonal Palette (NectarLink Bloom-inspired) */
+  --color-m3-surface: #121318;
+  --color-m3-surface-container-low: #17181F;
+  --color-m3-surface-container: #1C1D25;
+  --color-m3-surface-container-high: #252630;
+  --color-m3-surface-container-highest: #2F313D;
+
+  --color-m3-primary: #D0BCFF;
+  --color-m3-on-primary: #381E72;
+  --color-m3-primary-container: #4F378B;
+  --color-m3-on-primary-container: #EADDFF;
+
+  --color-m3-secondary: #CCC2DC;
+  --color-m3-secondary-container: #4A4458;
+  --color-m3-on-secondary-container: #E8DEF8;
+
+  --color-m3-tertiary: #F6C87A;
+  --color-m3-tertiary-container: #5C4318;
+  --color-m3-on-tertiary-container: #FFE0A6;
+
+  --color-m3-on-surface: #E6E1E5;
+  --color-m3-on-surface-variant: #CAC4D0;
+  --color-m3-outline: #938F99;
+  --color-m3-outline-variant: #3D3B44;
+
+  --color-m3-error: #F2B8B5;
+  --color-m3-error-container: #8C1D18;
+  --color-m3-on-error-container: #F9DEDC;
+
+  /* Backward-compatible Raven semantic tokens mapped to Material 3 roles */
+  --color-raven-bg: var(--color-m3-surface);
+  --color-raven-surface: var(--color-m3-surface-container);
+  --color-raven-elevated: var(--color-m3-surface-container-high);
+  --color-raven-border: var(--color-m3-outline-variant);
+  --color-raven-accent: var(--color-m3-primary);
+  --color-raven-gold: var(--color-m3-tertiary);
+  --color-raven-text: var(--color-m3-on-surface);
+  --color-raven-muted: var(--color-m3-on-surface-variant);
+  --color-raven-success: #7DD896;
+  --color-raven-warning: #F6C87A;
+  --color-raven-error: var(--color-m3-error);
 
   --font-sans: "Inter Variable", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
@@ -33,8 +63,8 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    background-color: var(--color-raven-bg);
-    color: var(--color-raven-text);
+    background-color: var(--color-m3-surface);
+    color: var(--color-m3-on-surface);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -53,10 +83,10 @@
 }
 
 .raven-scroll::-webkit-scrollbar-thumb {
-  background: var(--color-raven-border);
+  background: var(--color-m3-outline-variant);
   border-radius: 9999px;
 }
 
 .raven-scroll::-webkit-scrollbar-thumb:hover {
-  background: var(--color-raven-muted);
+  background: var(--color-m3-outline);
 }

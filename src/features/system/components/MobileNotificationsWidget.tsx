@@ -1,201 +1,170 @@
 import {
+  Bell,
   CheckCheck,
-  ExternalLink,
-  History,
-  Send,
-  Trash2,
+  RefreshCw,
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type {
+  DeviceNotificationItem,
+  DeviceNotificationsSnapshot,
+} from "../../../services/ipc/contracts";
+import { diagnosticsIpcService } from "../../../services/ipc/diagnosticsIpc.service";
 
-interface NotificationItem {
-  id: string;
-  sender: string;
-  role: string;
-  timeAgo: string;
-  message: string;
-  type: "bot" | "whatsapp";
-  link?: string;
+interface MobileNotificationsWidgetProps {
+  selectedSerial?: string | null;
+  isDeviceAuthorized: boolean;
 }
 
-const INITIAL_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: "notif-1",
-    sender: "Grok Bot",
-    role: "Asistente",
-    timeAgo: "hace 13 min",
-    message: "Repo de sincronización preparado con éxito en branch principal 🚀",
-    type: "bot",
-    link: "https://github.com/aescalantedev/raven",
-  },
-  {
-    id: "notif-2",
-    sender: "WhatsApp • Instinct",
-    role: "",
-    timeAgo: "hace 18 min",
-    message: "Hie Raven 🪄 ¿probaste la latencia con Wi-Fi en el PC?",
-    type: "whatsapp",
-  },
-];
+function formatRelativeTime(epochMs: number | null): string {
+  if (!epochMs) return "reciente";
+  const diffSec = Math.max(0, Math.floor((Date.now() - epochMs) / 1000));
+  if (diffSec < 60) return "ahora";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `hace ${diffMin} min`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `hace ${diffHr} h`;
+  return `hace ${Math.floor(diffHr / 24)} d`;
+}
 
-export function MobileNotificationsWidget() {
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
-  const [replyText, setReplyText] = useState<string>("");
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+export function MobileNotificationsWidget({
+  selectedSerial,
+  isDeviceAuthorized,
+}: MobileNotificationsWidgetProps) {
+  const [snapshot, setSnapshot] = useState<DeviceNotificationsSnapshot | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2500);
-  };
+  const fetchNotifications = useCallback(async () => {
+    if (!selectedSerial || !isDeviceAuthorized) {
+      setSnapshot(null);
+      setErrorMsg(null);
+      return;
+    }
 
-  const handleSendReply = () => {
-    if (!replyText.trim()) return;
-    showToast(`✓ Respuesta enviada: "${replyText}"`);
-    setReplyText("");
-  };
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await diagnosticsIpcService.getDeviceNotifications(selectedSerial);
+      if (res.ok) {
+        setSnapshot(res.data);
+      } else {
+        setErrorMsg(res.error.message);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [selectedSerial, isDeviceAuthorized]);
 
-  const handleDismiss = (id: string) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
-    showToast("Notificación descartada");
-  };
+  useEffect(() => {
+    void fetchNotifications();
+  }, [fetchNotifications]);
 
-  const handleClearAll = () => {
-    setNotifications([]);
-    showToast("Todas las notificaciones eliminadas");
-  };
+  const items: DeviceNotificationItem[] = snapshot?.items ?? [];
+  const isHybrid = snapshot?.source === "companion_hybrid";
 
   return (
-    <div className="relative w-full rounded-2xl bg-gradient-to-br from-raven-surface via-raven-surface/85 to-raven-elevated/60 border border-raven-border p-4 shadow-sm hover:border-raven-accent/30 transition-all flex flex-col justify-between">
+    <div className="relative w-full h-full rounded-[24px] bg-m3-surface-container border border-m3-outline-variant/60 p-4 hover:border-m3-outline transition-all flex flex-col justify-between min-h-0">
       {/* Header */}
-      <div className="flex items-center justify-between mb-2.5">
-        <div className="flex items-center gap-2">
-          <h3 className="text-[12.5px] font-bold text-raven-text">
+      <div className="flex items-center justify-between gap-2 mb-2.5 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <Bell className="w-3.5 h-3.5 text-m3-primary shrink-0" />
+          <h3 className="text-[12.5px] font-semibold text-m3-on-surface tracking-tight truncate">
             Notificaciones Móviles
           </h3>
-          {notifications.length > 0 && (
-            <span className="px-2 py-0.5 rounded-full bg-raven-error/20 text-raven-error border border-raven-error/30 text-[10px] font-bold">
-              {notifications.length} nuevas
+          {items.length > 0 && (
+            <span className="px-2 py-0.5 rounded-full bg-m3-primary-container text-m3-on-primary-container text-[10px] font-semibold shrink-0">
+              {items.length}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2 text-[11px] text-raven-muted">
+        <div className="flex items-center gap-2 shrink-0">
+          <span
+            className="px-2 py-0.5 rounded-full bg-m3-surface-container-high border border-m3-outline-variant/60 text-[10px] font-medium text-m3-on-surface-variant"
+            title={
+              isHybrid
+                ? "Modo híbrido activo (app compañera)"
+                : "Lectura directa vía ADB; respuestas rápidas disponibles con app compañera"
+            }
+          >
+            {isHybrid ? "Híbrido" : "Solo lectura · ADB"}
+          </span>
+
           <button
             type="button"
-            className="flex items-center gap-1 hover:text-raven-text transition-colors cursor-pointer"
+            onClick={() => void fetchNotifications()}
+            disabled={!isDeviceAuthorized || isLoading}
+            aria-label="Actualizar notificaciones"
+            title="Actualizar notificaciones"
+            className="p-1.5 rounded-full text-m3-on-surface-variant hover:text-m3-on-surface hover:bg-m3-surface-container-high transition-colors cursor-pointer disabled:opacity-40"
           >
-            <History className="w-3 h-3" />
-            <span>Historial</span>
-          </button>
-          <span className="opacity-30">•</span>
-          <button
-            type="button"
-            onClick={handleClearAll}
-            className="flex items-center gap-1 hover:text-raven-error transition-colors cursor-pointer"
-          >
-            <Trash2 className="w-3 h-3" />
-            <span>Limpiar todo</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-m3-primary" : ""}`} />
           </button>
         </div>
       </div>
 
       {/* Notifications List */}
-      <div className="flex flex-col gap-2.5 my-auto">
-        {notifications.length === 0 ? (
-          <div className="py-6 flex flex-col items-center justify-center text-center text-raven-muted gap-1 text-[11.5px]">
-            <CheckCheck className="w-5 h-5 text-raven-success/60" />
-            <span>No hay notificaciones pendientes en tu móvil</span>
+      <div className="flex-1 min-h-0 overflow-y-auto raven-scroll pr-0.5 flex flex-col gap-2">
+        {errorMsg ? (
+          <div className="py-6 text-center text-[11.5px] text-m3-error">
+            {errorMsg}
+          </div>
+        ) : items.length === 0 ? (
+          <div className="py-8 flex flex-col items-center justify-center text-center text-m3-on-surface-variant gap-1.5 text-[11.5px] my-auto">
+            <CheckCheck className="w-5 h-5 text-raven-success/70" />
+            <span>
+              {isLoading
+                ? "Leyendo notificaciones del teléfono..."
+                : "No hay notificaciones activas en tu teléfono"}
+            </span>
           </div>
         ) : (
-          notifications.map((item) => (
+          items.map((item) => (
             <div
               key={item.id}
-              className="p-3 rounded-xl bg-raven-elevated/70 border border-raven-border flex flex-col gap-1.5"
+              className="p-3 rounded-2xl bg-m3-surface-container-high/80 border border-m3-outline-variant/50 flex flex-col gap-1"
             >
-              {/* Meta row */}
-              <div className="flex items-center justify-between text-[11px]">
-                <div className="flex items-center gap-2">
-                  <div
-                    className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-bold ${
-                      item.type === "whatsapp"
-                        ? "bg-raven-success/20 text-raven-success border border-raven-success/30"
-                        : "bg-raven-accent/20 text-raven-accent border border-raven-accent/30"
-                    }`}
-                  >
-                    {item.type === "whatsapp" ? "W" : "G"}
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-5 h-5 rounded-lg bg-m3-primary-container text-m3-on-primary-container flex items-center justify-center text-[10px] font-bold shrink-0">
+                    {item.appLabel.charAt(0).toUpperCase()}
                   </div>
-                  <span className="font-semibold text-raven-text">{item.sender}</span>
-                  {item.role && (
-                    <span className="text-raven-muted text-[10px]">
-                      • {item.role}
+                  <span className="font-semibold text-m3-on-surface truncate">
+                    {item.appLabel}
+                  </span>
+                  {item.isOngoing && (
+                    <span className="px-1.5 py-0.5 rounded bg-m3-surface-container text-[9px] text-m3-on-surface-variant shrink-0">
+                      En curso
                     </span>
                   )}
                 </div>
-                <span className="text-[10px] text-raven-muted font-mono">
-                  {item.timeAgo}
+                <span className="text-[10px] text-m3-on-surface-variant font-mono shrink-0">
+                  {formatRelativeTime(item.postTimeEpochMs)}
                 </span>
               </div>
 
-              {/* Message text */}
-              <p className="text-[11.5px] text-raven-text/90 leading-snug">
-                {item.message}
-              </p>
-
-              {/* Action buttons or Quick Reply */}
-              {item.type === "whatsapp" ? (
-                <div className="flex items-center gap-2 mt-1">
-                  <input
-                    type="text"
-                    value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && handleSendReply()}
-                    placeholder="Escribe una respuesta rápida..."
-                    className="flex-1 px-3 py-1.5 rounded-lg bg-raven-bg border border-raven-border text-xs text-raven-text placeholder:text-raven-muted/50 focus:outline-hidden focus:border-raven-accent/60 transition-colors"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleSendReply}
-                    className="px-3.5 py-1.5 rounded-lg bg-raven-accent hover:bg-raven-accent/90 text-raven-text text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-                  >
-                    <span>Enviar</span>
-                    <Send className="w-3 h-3" />
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2 mt-1">
-                  <a
-                    href={item.link ?? "#"}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-2.5 py-1 rounded-md bg-raven-surface hover:bg-raven-elevated text-raven-text text-[10.5px] font-medium border border-raven-border transition-colors flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Abrir enlace</span>
-                    <ExternalLink className="w-3 h-3 opacity-60" />
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => handleDismiss(item.id)}
-                    className="px-2.5 py-1 rounded-md text-raven-muted hover:text-raven-text text-[10.5px] font-medium transition-colors cursor-pointer"
-                  >
-                    Marcar leído
-                  </button>
-                </div>
+              <div className="text-[12px] font-medium text-m3-on-surface truncate">
+                {item.title}
+              </div>
+              {item.text && (
+                <p className="text-[11px] text-m3-on-surface-variant leading-snug line-clamp-2">
+                  {item.text}
+                </p>
               )}
             </div>
           ))
         )}
       </div>
 
-      {/* Footer disclaimer */}
-      <div className="text-center pt-2 text-[10px] text-raven-muted/60">
-        Las notificaciones se sincronizan de manera cifrada de extremo a extremo.
+      {/* Footer note */}
+      <div className="mt-2.5 pt-2 border-t border-m3-outline-variant/40 flex items-center justify-between text-[10px] text-m3-on-surface-variant shrink-0">
+        <span>
+          {snapshot?.canReply
+            ? "Respuestas rápidas habilitadas"
+            : "Respuestas rápidas se habilitarán con app compañera"}
+        </span>
+        <span className="font-mono opacity-75">dumpsys notification</span>
       </div>
-
-      {/* Toast */}
-      {toastMessage && (
-        <div className="absolute top-2 right-2 text-[10.5px] font-semibold text-raven-success bg-raven-surface px-2.5 py-0.5 rounded-full border border-raven-success/30 animate-fade-in shadow-md">
-          {toastMessage}
-        </div>
-      )}
     </div>
   );
 }

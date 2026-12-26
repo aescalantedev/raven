@@ -36,34 +36,34 @@ export function DeviceHeroWidget({
     (selectedListItem?.serial.includes(":") ?? false);
 
   const batteryLevel =
-    diagnostics?.battery?.level ?? deviceDetails?.batteryLevel ?? 87;
+    diagnostics?.battery?.level ?? deviceDetails?.batteryLevel ?? null;
   const isCharging =
     diagnostics?.battery?.isCharging ?? deviceDetails?.isCharging ?? false;
-  const tempCelsius = diagnostics?.battery?.temperatureCelsius ?? 38.5;
-  const androidVersion = deviceDetails?.androidVersion ?? "16";
+  const tempCelsius = diagnostics?.battery?.temperatureCelsius ?? null;
+  const androidVersion = deviceDetails?.androidVersion ?? null;
 
   // RAM calculations
   const hasRam = Boolean(diagnostics?.memory);
   const ramUsedGb = diagnostics?.memory
     ? (diagnostics.memory.ramUsedKb / (1024 * 1024)).toFixed(1)
-    : "7.4";
+    : "—";
   const ramTotalGb = diagnostics?.memory
     ? (diagnostics.memory.ramTotalKb / (1024 * 1024)).toFixed(0)
-    : "11";
-  const ramPct = diagnostics?.memory?.ramPercentUsed ?? 67;
+    : "—";
+  const ramPct = diagnostics?.memory?.ramPercentUsed ?? 0;
 
   // Storage calculations
   const hasStorage = Boolean(diagnostics?.storage);
   const storageUsedGb = diagnostics?.storage
     ? (diagnostics.storage.dataUsedBytes / (1024 * 1024 * 1024)).toFixed(0)
-    : "128";
+    : "—";
   const storageTotalGb = diagnostics?.storage
     ? (diagnostics.storage.dataTotalBytes / (1024 * 1024 * 1024)).toFixed(0)
-    : "479";
-  const storagePct = diagnostics?.storage?.dataPercentUsed ?? 27;
+    : "—";
+  const storagePct = diagnostics?.storage?.dataPercentUsed ?? 0;
 
   return (
-    <div className="relative h-full w-full rounded-2xl bg-gradient-to-br from-raven-surface via-raven-surface/85 to-raven-elevated/60 border border-raven-border p-4 shadow-sm hover:border-raven-accent/30 transition-all flex items-center">
+    <div className="relative h-full w-full rounded-[24px] bg-m3-surface-container border border-m3-outline-variant/60 p-4 hover:border-m3-outline transition-all flex items-center">
       {/* Background ambient radial glow using theme accent token */}
       <div
         className="absolute -top-14 -right-14 w-44 h-44 rounded-full blur-3xl opacity-15 pointer-events-none"
@@ -156,10 +156,10 @@ export function DeviceHeroWidget({
                   {isConnected ? "Activo" : "Desconectado"}
                 </span>
               </div>
-              <p className="text-[11.5px] text-raven-muted truncate mt-0.5 font-mono">
+              <p className="text-[11.5px] text-m3-on-surface-variant truncate mt-0.5 font-mono">
                 {androidVersion ? `Android ${androidVersion} • ` : ""}
-                <span className="text-raven-muted/80">
-                  {selectedListItem?.serial ?? "192.168.18.81:35671"}
+                <span className="opacity-80">
+                  {selectedListItem?.serial ?? "Sin conexión"}
                 </span>
               </p>
             </div>
@@ -168,7 +168,7 @@ export function DeviceHeroWidget({
               type="button"
               onClick={() => onNavigateModule("device")}
               title="Configuración de dispositivo"
-              className="p-1.5 rounded-lg bg-raven-elevated hover:bg-raven-surface text-raven-muted hover:text-raven-text border border-raven-border transition-colors cursor-pointer shrink-0"
+              className="p-1.5 rounded-full bg-m3-surface-container-high hover:bg-m3-surface-container-highest text-m3-on-surface-variant hover:text-m3-on-surface border border-m3-outline-variant/60 transition-colors cursor-pointer shrink-0"
             >
               <MoreVertical className="w-4 h-4" />
             </button>
@@ -178,20 +178,22 @@ export function DeviceHeroWidget({
           <div className="flex items-center gap-2 mt-2 flex-wrap">
             <span
               className={`px-2.5 py-0.5 rounded-full border text-[11px] font-medium flex items-center gap-1.5 ${
-                isWifi
-                  ? "bg-raven-accent/10 text-raven-accent border-raven-accent/25"
-                  : "bg-raven-gold/10 text-raven-gold border-raven-gold/25"
+                !isConnected
+                  ? "bg-m3-surface-container-high text-m3-on-surface-variant border-m3-outline-variant/60"
+                  : isWifi
+                    ? "bg-m3-primary-container/60 text-m3-on-primary-container border-m3-primary/30"
+                    : "bg-m3-tertiary-container/60 text-m3-on-tertiary-container border-m3-tertiary/30"
               }`}
             >
               {isWifi ? (
                 <>
                   <Wifi className="w-3 h-3" />
-                  <span>Wi-Fi • 4 ms</span>
+                  <span>Wi-Fi ADB</span>
                 </>
               ) : (
                 <>
                   <Usb className="w-3 h-3" />
-                  <span>USB 3.0</span>
+                  <span>{isConnected ? "USB ADB" : "Desconectado"}</span>
                 </>
               )}
             </span>
@@ -199,12 +201,12 @@ export function DeviceHeroWidget({
             {isCharging ? (
               <span className="px-2.5 py-0.5 rounded-full bg-raven-success/15 text-raven-success border border-raven-success/25 text-[11px] font-medium flex items-center gap-1">
                 <BatteryCharging className="w-3 h-3" />
-                <span>Super Fast 67W</span>
+                <span>Cargando</span>
               </span>
             ) : null}
 
-            <span className="px-2.5 py-0.5 rounded-full bg-raven-elevated text-raven-muted border border-raven-border text-[11px] font-mono">
-              🌡️ {tempCelsius ? tempCelsius.toFixed(1) : "38.5"} °C
+            <span className="px-2.5 py-0.5 rounded-full bg-m3-surface-container-high text-m3-on-surface-variant border border-m3-outline-variant/60 text-[11px] font-mono">
+              🌡️ {tempCelsius !== null ? `${tempCelsius.toFixed(1)} °C` : "—"}
             </span>
           </div>
 

@@ -19,7 +19,7 @@ export function PanelCard({
 }: PanelCardProps) {
   return (
     <section
-      className={`bg-raven-surface border border-raven-border rounded-xl flex flex-col min-h-0 min-w-0 ${className}`}
+      className={`bg-m3-surface-container border border-m3-outline-variant/60 rounded-[24px] flex flex-col min-h-0 min-w-0 transition-colors ${className}`}
     >
       {(title || headerRight) && (
         <header className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5 shrink-0">

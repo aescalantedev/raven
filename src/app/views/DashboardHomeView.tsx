@@ -25,6 +25,7 @@ export function DashboardHomeView({
 
   const [diagnostics, setDiagnostics] =
     useState<SystemDiagnosticsSnapshot | null>(null);
+  const [activityRefreshKey, setActivityRefreshKey] = useState<string>("0");
 
   const fetchDiagnostics = useCallback(async () => {
     if (!selectedSerial || !isAuthorized) {
@@ -61,16 +62,21 @@ export function DashboardHomeView({
       {/* TIER 2 (Middle Row): 100% FULL-WIDTH BANNER OF 6 ACTION CARDS */}
       <div className="w-full shrink-0">
         <QuickActionPills
+          selectedSerial={selectedSerial}
           onSelectModule={onSelectModule}
           isDeviceAuthorized={isAuthorized}
+          onActionCompleted={() => setActivityRefreshKey(String(Date.now()))}
         />
       </div>
 
       {/* TIER 3 (Bottom Row): Mobile Notifications (60%) + Hardware Controls & Activity (40%) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 flex-1 min-h-[290px]">
-        {/* Left Column: Interactive Mobile Notifications with Quick Reply */}
+        {/* Left Column: Real ADB Mobile Notifications (read-only) */}
         <div className="lg:col-span-7 flex flex-col min-h-0">
-          <MobileNotificationsWidget />
+          <MobileNotificationsWidget
+            selectedSerial={selectedSerial}
+            isDeviceAuthorized={isAuthorized}
+          />
         </div>
 
         {/* Right Column: Hardware Toggles Grid + Activity Timeline */}
@@ -79,10 +85,14 @@ export function DashboardHomeView({
             <QuickHardwareToggles
               selectedSerial={selectedSerial}
               isDeviceAuthorized={isAuthorized}
+              onActionCompleted={() => setActivityRefreshKey(String(Date.now()))}
             />
           </div>
           <div className="flex-1 min-h-0 flex flex-col">
-            <ActivityTimelineWidget onNavigateModule={onSelectModule} />
+            <ActivityTimelineWidget
+              onNavigateModule={onSelectModule}
+              refreshTrigger={`${selectedSerial ?? "none"}-${activityRefreshKey}`}
+            />
           </div>
         </div>
       </div>

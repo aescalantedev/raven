@@ -20,6 +20,7 @@ interface DashboardLayoutProps {
   isUpdating: boolean;
   lastError: IpcError | null;
   onSelectDevice: (serial: string | null) => Promise<void>;
+  onDisconnectDevice: () => Promise<void>;
   onRefresh: () => Promise<void>;
   children: ReactNode;
 }
@@ -37,6 +38,7 @@ export function DashboardLayout({
   isUpdating,
   lastError,
   onSelectDevice,
+  onDisconnectDevice,
   onRefresh,
   children,
 }: DashboardLayoutProps) {
@@ -71,6 +73,7 @@ export function DashboardLayout({
         onSelectModule={onSelectModule}
         adbStatus={adbStatus}
         connectedDevicesCount={devices.length}
+        hasAuthorizedDevice={Boolean(selectedListItem?.isAuthorized)}
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={handleToggleSidebar}
       />
@@ -85,6 +88,7 @@ export function DashboardLayout({
           isUpdating={isUpdating}
           lastError={lastError}
           onSelectDevice={onSelectDevice}
+          onDisconnectDevice={onDisconnectDevice}
           onRefresh={onRefresh}
           onSelectModule={onSelectModule}
         />

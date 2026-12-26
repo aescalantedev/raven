@@ -19,8 +19,10 @@ export interface UseAdbDevicesState {
   isInitialLoading: boolean;
   isRefreshingList: boolean;
   isLoadingDetails: boolean;
+  isManuallyDisconnected: boolean;
   lastError: IpcError | null;
   selectDevice: (serial: string | null) => Promise<void>;
+  disconnectCurrentDevice: () => Promise<void>;
   refreshNow: () => Promise<void>;
   updateCustomAdbPath: (customPath: string | null) => Promise<boolean>;
 }
@@ -33,11 +35,13 @@ export function useAdbDevices(): UseAdbDevicesState {
   const [isInitialLoading, setIsInitialLoading] = useState<boolean>(true);
   const [isRefreshingList, setIsRefreshingList] = useState<boolean>(false);
   const [isLoadingDetails, setIsLoadingDetails] = useState<boolean>(false);
+  const [isManuallyDisconnected, setIsManuallyDisconnected] = useState<boolean>(false);
   const [lastError, setLastError] = useState<IpcError | null>(null);
 
   const isMountedRef = useRef<boolean>(true);
   const listInFlightRef = useRef<boolean>(false);
   const detailsInFlightRef = useRef<boolean>(false);
+  const userDeselectedRef = useRef<boolean>(false);
   const lastDetailsFetchRef = useRef<{
     serial: string | null;
     timestampMs: number;
@@ -153,9 +157,32 @@ export function useAdbDevices(): UseAdbDevicesState {
 
         const snapshot = listRes.data;
         setDevices(snapshot.devices);
-        setSelectedSerial(snapshot.selectedSerial);
 
-        if (!snapshot.selectedSerial) {
+        let resolvedSelectedSerial = snapshot.selectedSerial;
+
+        if (snapshot.devices.length === 0) {
+          userDeselectedRef.current = false;
+          setIsManuallyDisconnected(false);
+        }
+
+        // Auto-select the first authorized device if none is currently selected.
+        if (!resolvedSelectedSerial && !userDeselectedRef.current) {
+          const firstAuthorized = snapshot.devices.find((d) => d.isAuthorized);
+          if (firstAuthorized) {
+            resolvedSelectedSerial = firstAuthorized.serial;
+            const autoRes = await deviceService.selectDevice(firstAuthorized.serial);
+            if (!isMountedRef.current) {
+              return;
+            }
+            if (autoRes.ok && autoRes.data) {
+              resolvedSelectedSerial = autoRes.data;
+            }
+          }
+        }
+
+        setSelectedSerial(resolvedSelectedSerial);
+
+        if (!resolvedSelectedSerial) {
           setDeviceDetails(null);
           lastDetailsFetchRef.current = { serial: null, timestampMs: 0 };
           setLastError(null);
@@ -164,7 +191,7 @@ export function useAdbDevices(): UseAdbDevicesState {
         }
 
         const activeItem = snapshot.devices.find(
-          (d) => d.serial === snapshot.selectedSerial,
+          (d) => d.serial === resolvedSelectedSerial,
         );
 
         if (!activeItem) {
@@ -213,6 +240,9 @@ export function useAdbDevices(): UseAdbDevicesState {
 
   const selectDevice = useCallback(
     async (serial: string | null) => {
+      const manuallyClearing = serial === null;
+      userDeselectedRef.current = manuallyClearing;
+      setIsManuallyDisconnected(manuallyClearing);
       const res = await deviceService.selectDevice(serial);
       if (!isMountedRef.current) {
         return;
@@ -271,6 +301,26 @@ export function useAdbDevices(): UseAdbDevicesState {
   const selectedListItem =
     devices.find((d) => d.serial === selectedSerial) ?? null;
 
+  const disconnectCurrentDevice = useCallback(async () => {
+    const current = selectedListItem;
+    userDeselectedRef.current = true;
+    setIsManuallyDisconnected(true);
+
+    if (
+      current &&
+      (current.connectionMethod === "wireless" || current.serial.includes(":"))
+    ) {
+      await deviceService.disconnectWirelessDevice(current.serial);
+    }
+    await deviceService.selectDevice(null);
+
+    if (!isMountedRef.current) return;
+    setSelectedSerial(null);
+    setDeviceDetails(null);
+    lastDetailsFetchRef.current = { serial: null, timestampMs: 0 };
+    await pollDevices(true);
+  }, [selectedListItem, pollDevices]);
+
   return {
     adbStatus,
     devices,
@@ -280,8 +330,10 @@ export function useAdbDevices(): UseAdbDevicesState {
     isInitialLoading,
     isRefreshingList,
     isLoadingDetails,
+    isManuallyDisconnected,
     lastError,
     selectDevice,
+    disconnectCurrentDevice,
     refreshNow,
     updateCustomAdbPath,
   };
