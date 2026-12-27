@@ -283,16 +283,66 @@ pub async fn dispatch_media_action(
     Ok(())
 }
 
-pub fn parse_hardware_toggles_output(raw: &str) -> HardwareTogglesState {
-    let lines: Vec<&str> = raw.lines().map(|l| l.trim()).collect();
-    let wifi_raw = lines.first().copied().unwrap_or("0");
-    let bt_raw = lines.get(1).copied().unwrap_or("0");
-    let zen_raw = lines.get(2).copied().unwrap_or("0");
+fn parse_bluetooth_manager_enabled(raw: &str) -> Option<bool> {
+    // Only inspect the top summary section of `dumpsys bluetooth_manager`
+    for line in raw.lines().take(30) {
+        let trimmed = line.trim();
+        if let Some(val) = trimmed.strip_prefix("enabled:") {
+            let v = val.trim().to_ascii_lowercase();
+            if v == "true" {
+                return Some(true);
+            }
+            if v == "false" {
+                return Some(false);
+            }
+        }
+        if let Some(val) = trimmed.strip_prefix("state:") {
+            let v = val.trim().to_ascii_uppercase();
+            if v == "ON" || v == "TURNING_ON" {
+                return Some(true);
+            }
+            if v == "OFF" || v == "TURNING_OFF" {
+                return Some(false);
+            }
+        }
+    }
+    None
+}
+
+pub fn parse_hardware_toggles_output(
+    settings_raw: &str,
+    bt_dumpsys_raw: Option<&str>,
+) -> HardwareTogglesState {
+    let mut wifi_raw: Option<&str> = None;
+    let mut bt_raw: Option<&str> = None;
+    let mut zen_raw: Option<&str> = None;
+
+    for line in settings_raw.lines() {
+        let trimmed = line.trim();
+        if let Some(v) = trimmed.strip_prefix("WIFI=") {
+            wifi_raw = Some(v.trim());
+        } else if let Some(v) = trimmed.strip_prefix("BT=") {
+            bt_raw = Some(v.trim());
+        } else if let Some(v) = trimmed.strip_prefix("ZEN=") {
+            zen_raw = Some(v.trim());
+        }
+    }
+
+    // Fallback to positional lines if unprefixed output is passed
+    if wifi_raw.is_none() && bt_raw.is_none() && zen_raw.is_none() {
+        let lines: Vec<&str> = settings_raw.lines().map(|l| l.trim()).collect();
+        wifi_raw = lines.first().copied();
+        bt_raw = lines.get(1).copied();
+        zen_raw = lines.get(2).copied();
+    }
+
+    let bt_from_dumpsys = bt_dumpsys_raw.and_then(parse_bluetooth_manager_enabled);
+    let bt_from_settings = matches!(bt_raw.unwrap_or("0"), "1" | "2");
 
     HardwareTogglesState {
-        wifi_enabled: matches!(wifi_raw, "1" | "2"),
-        bluetooth_enabled: matches!(bt_raw, "1" | "2"),
-        dnd_enabled: matches!(zen_raw, "1" | "2" | "3"),
+        wifi_enabled: matches!(wifi_raw.unwrap_or("0"), "1" | "2"),
+        bluetooth_enabled: bt_from_dumpsys.unwrap_or(bt_from_settings),
+        dnd_enabled: matches!(zen_raw.unwrap_or("0"), "1" | "2" | "3"),
     }
 }
 
@@ -302,14 +352,32 @@ pub async fn fetch_hardware_toggles_state(
 ) -> Result<HardwareTogglesState, AdbServiceError> {
     let serial = validate_serial(raw_serial)?;
     let (binary_path, _) = resolve_adb_binary(custom_adb)?;
-    let args = [
+
+    let settings_args = [
         "-s",
         serial.as_str(),
         "shell",
-        "settings get global wifi_on; settings get global bluetooth_on; settings get global zen_mode",
+        "echo WIFI=$(settings get global wifi_on); echo BT=$(settings get global bluetooth_on); echo ZEN=$(settings get global zen_mode)",
     ];
-    let out = run_adb_command(&binary_path, &args, MEDIA_QUERY_TIMEOUT_MS).await?;
-    Ok(parse_hardware_toggles_output(&out.stdout))
+    let settings_out =
+        run_adb_command(&binary_path, &settings_args, MEDIA_QUERY_TIMEOUT_MS).await?;
+
+    let bt_args = [
+        "-s",
+        serial.as_str(),
+        "shell",
+        "dumpsys",
+        "bluetooth_manager",
+    ];
+    let bt_out = run_adb_command(&binary_path, &bt_args, MEDIA_QUERY_TIMEOUT_MS)
+        .await
+        .ok()
+        .map(|o| o.stdout);
+
+    Ok(parse_hardware_toggles_output(
+        &settings_out.stdout,
+        bt_out.as_deref(),
+    ))
 }
 
 #[cfg(test)]
@@ -332,9 +400,12 @@ mod tests {
         assert_eq!(snap.artist, "Sickick");
         assert_eq!(snap.playback_state, "playing");
 
-        let toggles = parse_hardware_toggles_output("1\n0\n1\n");
+        let toggles = parse_hardware_toggles_output(
+            "WIFI=1\nBT=0\nZEN=1\n",
+            Some("Bluetooth Status\n  enabled: true\n  state: ON\n"),
+        );
         assert!(toggles.wifi_enabled);
-        assert!(!toggles.bluetooth_enabled);
+        assert!(toggles.bluetooth_enabled);
         assert!(toggles.dnd_enabled);
     }
 }

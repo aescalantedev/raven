@@ -5,7 +5,7 @@ import {
   Volume2,
   Wifi,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { deviceService } from "../../../services/ipc/deviceService";
 import { diagnosticsIpcService } from "../../../services/ipc/diagnosticsIpc.service";
 import { toolsIpcService } from "../../../services/ipc/toolsIpc.service";
@@ -27,22 +27,35 @@ export function QuickHardwareToggles({
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(null);
 
-  useEffect(() => {
+  const syncHardwareState = useCallback(async () => {
     if (!selectedSerial || !isDeviceAuthorized) return;
-    let mounted = true;
-    void diagnosticsIpcService
-      .getHardwareTogglesState(selectedSerial)
-      .then((res) => {
-        if (mounted && res.ok) {
-          setWifiActive(res.data.wifiEnabled);
-          setBtActive(res.data.bluetoothEnabled);
-          setDndActive(res.data.dndEnabled);
-        }
-      });
-    return () => {
-      mounted = false;
-    };
+    const res = await diagnosticsIpcService.getHardwareTogglesState(selectedSerial);
+    if (res.ok) {
+      setWifiActive(res.data.wifiEnabled);
+      setBtActive(res.data.bluetoothEnabled);
+      setDndActive(res.data.dndEnabled);
+    }
   }, [selectedSerial, isDeviceAuthorized]);
+
+  useEffect(() => {
+    void syncHardwareState();
+
+    const handleVisible = () => {
+      if (document.visibilityState === "visible") {
+        void syncHardwareState();
+      }
+    };
+    const handleFocus = () => {
+      void syncHardwareState();
+    };
+
+    document.addEventListener("visibilitychange", handleVisible);
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisible);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [syncHardwareState]);
 
   const showToast = (text: string, isError = false) => {
     setToast({ text, isError });
