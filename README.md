@@ -85,6 +85,13 @@
       <img src="docs/screenshots/captures.png" alt="Raven Captures" />
     </td>
   </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <strong>Cámara Remota en Vivo</strong>
+      <br /><br />
+      <img src="docs/screenshots/camera.png" alt="Raven Camera" width="75%" />
+    </td>
+  </tr>
 </table>
 
 ---
