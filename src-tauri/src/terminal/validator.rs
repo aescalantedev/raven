@@ -305,6 +305,153 @@ pub fn validate_and_parse_command(input: &str) -> Result<TerminalParsedCommand, 
     }
 }
 
+fn tokenize_with_quotes(input: &str) -> Result<Vec<String>, AdbServiceError> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut quote_char: Option<char> = None;
+
+    for ch in input.chars() {
+        match quote_char {
+            Some(q) if ch == q => {
+                quote_char = None;
+            }
+            Some(_) => {
+                current.push(ch);
+            }
+            None if ch == '"' || ch == '\'' => {
+                quote_char = Some(ch);
+            }
+            None if ch.is_whitespace() => {
+                if !current.is_empty() {
+                    tokens.push(std::mem::take(&mut current));
+                }
+            }
+            None => {
+                current.push(ch);
+            }
+        }
+    }
+
+    if quote_char.is_some() {
+        return Err(AdbServiceError::new(
+            AdbErrorCode::ExecutionFailed,
+            "Comillas sin cerrar en el comando.",
+            None,
+        ));
+    }
+
+    if !current.is_empty() {
+        tokens.push(current);
+    }
+
+    Ok(tokens)
+}
+
+/// Parses user input in Full Control (unrestricted) mode, preserving quotes
+/// while guarding against interactive hanging commands.
+pub fn validate_unrestricted_command(
+    input: &str,
+) -> Result<TerminalParsedCommand, AdbServiceError> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Err(AdbServiceError::new(
+            AdbErrorCode::ExecutionFailed,
+            "Introduce un comando para ejecutar.",
+            None,
+        ));
+    }
+
+    if trimmed.contains('\0') || trimmed.contains('\n') || trimmed.contains('\r') {
+        return Err(AdbServiceError::new(
+            AdbErrorCode::ExecutionFailed,
+            "El comando contiene saltos de línea o caracteres nulos no permitidos.",
+            None,
+        ));
+    }
+
+    let mut tokens = tokenize_with_quotes(trimmed)?;
+    if tokens.is_empty() {
+        return Err(AdbServiceError::new(
+            AdbErrorCode::ExecutionFailed,
+            "Comando vacío.",
+            None,
+        ));
+    }
+
+    let had_adb_prefix = tokens[0].eq_ignore_ascii_case("adb");
+    if had_adb_prefix {
+        tokens.remove(0);
+        if tokens.is_empty() {
+            return Err(AdbServiceError::new(
+                AdbErrorCode::ExecutionFailed,
+                "Especifica un subcomando después de 'adb'.",
+                None,
+            ));
+        }
+    }
+
+    let first_lower = tokens[0].to_ascii_lowercase();
+    if first_lower == "help" {
+        return Ok(TerminalParsedCommand::Help);
+    }
+    if first_lower == "clear" || first_lower == "cls" {
+        return Ok(TerminalParsedCommand::Clear);
+    }
+
+    if first_lower == "shell" {
+        tokens.remove(0);
+        if tokens.is_empty() {
+            return Err(AdbServiceError::new(
+                AdbErrorCode::ExecutionFailed,
+                "El shell interactivo sin argumentos bloquearía la consola. Escribe el comando a ejecutar (ej. 'adb shell input text \"154\"').",
+                None,
+            ));
+        }
+        return check_non_blocking_shell(tokens);
+    }
+
+    const HOST_VERBS: &[&str] = &[
+        "devices",
+        "version",
+        "connect",
+        "disconnect",
+        "pair",
+        "tcpip",
+        "usb",
+        "reboot",
+        "get-state",
+        "get-serialno",
+        "start-server",
+        "kill-server",
+        "forward",
+        "reverse",
+    ];
+
+    if HOST_VERBS.contains(&first_lower.as_str()) {
+        if first_lower == "wait-for-device" {
+            return Err(AdbServiceError::new(
+                AdbErrorCode::ExecutionFailed,
+                "Comando bloqueante no soportado en la consola.",
+                None,
+            ));
+        }
+        return Ok(TerminalParsedCommand::AdbDirect(tokens));
+    }
+
+    check_non_blocking_shell(tokens)
+}
+
+fn check_non_blocking_shell(tokens: Vec<String>) -> Result<TerminalParsedCommand, AdbServiceError> {
+    if tokens[0].eq_ignore_ascii_case("logcat") && !tokens.iter().any(|t| t == "-d" || t == "-t") {
+        return Err(AdbServiceError::new(
+            AdbErrorCode::ExecutionFailed,
+            "Usa 'logcat -d' o 'logcat -d -t 200' para evitar que la consola quede bloqueada.",
+            None,
+        ));
+    }
+    Ok(TerminalParsedCommand::AdbShell(tokens))
+}
+
 fn is_safe_identifier(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 200
@@ -398,5 +545,27 @@ mod tests {
         assert!(validate_and_parse_command("su").is_err());
         assert!(validate_and_parse_command("reboot").is_err()); // reboot is only allowed via structured actions with confirmation
         assert!(validate_and_parse_command("install app.apk").is_err());
+    }
+
+    #[test]
+    fn accepts_unrestricted_commands_with_quotes_and_blocks_interactive_hangs() {
+        assert_eq!(
+            validate_unrestricted_command("adb shell input text \"154\"").unwrap(),
+            TerminalParsedCommand::AdbShell(vec![
+                "input".to_string(),
+                "text".to_string(),
+                "154".to_string(),
+            ])
+        );
+        assert_eq!(
+            validate_unrestricted_command("adb shell input text 'hola mundo'").unwrap(),
+            TerminalParsedCommand::AdbShell(vec![
+                "input".to_string(),
+                "text".to_string(),
+                "hola mundo".to_string(),
+            ])
+        );
+        assert!(validate_unrestricted_command("adb shell").is_err());
+        assert!(validate_unrestricted_command("adb logcat").is_err());
     }
 }

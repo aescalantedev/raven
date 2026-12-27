@@ -28,7 +28,14 @@ pub async fn execute_terminal_command(
     state: State<'_, AppState>,
     command: String,
     serial: Option<String>,
+    unrestricted: Option<bool>,
 ) -> Result<TerminalExecutionResult, AdbServiceError> {
     let (custom_adb, target_serial) = resolve_adb_and_serial(&state, serial)?;
-    TerminalService::execute(custom_adb.as_deref(), &target_serial, &command).await
+    TerminalService::execute(
+        custom_adb.as_deref(),
+        &target_serial,
+        &command,
+        unrestricted.unwrap_or(false),
+    )
+    .await
 }

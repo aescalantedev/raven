@@ -1,10 +1,12 @@
 import {
   AlertCircle,
+  AlertTriangle,
   Check,
   Clock,
   Copy,
   Play,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Terminal,
   Trash2,
@@ -58,6 +60,26 @@ export function AdbTerminalView({ selectedSerial }: AdbTerminalViewProps) {
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={() => terminal.setUnrestrictedMode((prev) => !prev)}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors cursor-pointer ${
+              terminal.unrestrictedMode
+                ? "bg-m3-error-container border-m3-error/40 text-m3-on-error-container"
+                : "bg-m3-surface-container hover:bg-m3-surface-container-high border-m3-outline-variant/60 text-m3-on-surface-variant hover:text-m3-on-surface"
+            }`}
+            title="Habilitar comandos ADB libres bajo tu propia responsabilidad"
+          >
+            {terminal.unrestrictedMode ? (
+              <ShieldAlert className="w-3.5 h-3.5" />
+            ) : (
+              <ShieldCheck className="w-3.5 h-3.5 text-raven-success" />
+            )}
+            <span>
+              {terminal.unrestrictedMode ? "Control Total: ON" : "Control Total"}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={terminal.handleCopyAll}
             disabled={terminal.history.length === 0}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-m3-surface-container hover:bg-m3-surface-container-high border border-m3-outline-variant/60 text-xs text-m3-on-surface disabled:opacity-40 transition-colors cursor-pointer"
@@ -88,6 +110,19 @@ export function AdbTerminalView({ selectedSerial }: AdbTerminalViewProps) {
           </button>
         </div>
       </div>
+
+      {terminal.unrestrictedMode && (
+        <div className="px-4 py-2 rounded-2xl bg-m3-error-container/50 border border-m3-error/40 flex items-center gap-2.5 text-[11.5px] text-m3-on-error-container shrink-0">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-m3-error" />
+          <span>
+            <strong>Control Total activado:</strong> Puedes ejecutar cualquier
+            comando <span className="font-mono">adb</span> o{" "}
+            <span className="font-mono">shell</span> (ej.{" "}
+            <span className="font-mono">adb shell input text "154"</span>). Los
+            cambios en el dispositivo son bajo tu propia responsabilidad.
+          </span>
+        </div>
+      )}
 
       {/* Terminal Viewport */}
       <div

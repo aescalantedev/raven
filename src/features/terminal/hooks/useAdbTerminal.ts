@@ -17,6 +17,7 @@ export function useAdbTerminal(selectedSerial: string | null) {
   const [historyIndex, setHistoryIndex] = useState<number>(-1);
   const [isExecuting, setIsExecuting] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [unrestrictedMode, setUnrestrictedMode] = useState(false);
 
   const terminalEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -61,6 +62,7 @@ export function useAdbTerminal(selectedSerial: string | null) {
         const result = await terminalIpcService.executeCommand(
           trimmed,
           selectedSerial ?? undefined,
+          unrestrictedMode,
         );
 
         if (result.ok) {
@@ -81,7 +83,7 @@ export function useAdbTerminal(selectedSerial: string | null) {
         setTimeout(() => inputRef.current?.focus(), 50);
       }
     },
-    [isExecuting, selectedSerial],
+    [isExecuting, selectedSerial, unrestrictedMode],
   );
 
   const handleKeyDown = useCallback(
@@ -143,6 +145,8 @@ export function useAdbTerminal(selectedSerial: string | null) {
     history,
     isExecuting,
     copied,
+    unrestrictedMode,
+    setUnrestrictedMode,
     terminalEndRef,
     inputRef,
     handleRunCommand,

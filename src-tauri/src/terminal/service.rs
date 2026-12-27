@@ -1,7 +1,9 @@
 use crate::activity::logger::ActivityLogger;
 use crate::process::external_runner::{AdbServiceError, resolve_adb_binary, run_adb_command};
 use crate::services::adb_service::AdbService;
-use crate::terminal::validator::{TerminalParsedCommand, validate_and_parse_command};
+use crate::terminal::validator::{
+    TerminalParsedCommand, validate_and_parse_command, validate_unrestricted_command,
+};
 use serde::{Deserialize, Serialize};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -25,14 +27,19 @@ pub struct TerminalExecutionResult {
 pub struct TerminalService;
 
 impl TerminalService {
-    /// Executes a validated diagnostic command on the target Android device or ADB host.
+    /// Executes a diagnostic or unrestricted ADB command on the target device or host.
     pub async fn execute(
         custom_adb_path: Option<&str>,
         raw_serial: &str,
         raw_command: &str,
+        unrestricted: bool,
     ) -> Result<TerminalExecutionResult, AdbServiceError> {
         let start_instant = Instant::now();
-        let parsed = validate_and_parse_command(raw_command)?;
+        let parsed = if unrestricted {
+            validate_unrestricted_command(raw_command)?
+        } else {
+            validate_and_parse_command(raw_command)?
+        };
 
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
