@@ -77,6 +77,34 @@ fn extract_extra_value(line: &str, key: &str) -> Option<String> {
     }
 }
 
+fn is_system_noise_notification(pkg: &str, is_ongoing: bool) -> bool {
+    let lower = pkg.to_ascii_lowercase();
+    if lower == "android"
+        || lower.starts_with("com.android.systemui")
+        || lower == "com.xiaomi.mi_connect_service"
+        || lower == "com.xiaomi.mirror"
+        || lower.contains("mi_connect_service")
+        || lower.ends_with(".mirror")
+        || lower.ends_with(".mirro")
+    {
+        return true;
+    }
+
+    if is_ongoing
+        && (lower.starts_with("com.android.")
+            || lower.starts_with("com.xiaomi.")
+            || lower.starts_with("com.miui.")
+            || lower.starts_with("com.samsung.android.")
+            || lower.starts_with("com.sec.android.")
+            || lower.starts_with("com.oplus.")
+            || lower.starts_with("com.coloros."))
+    {
+        return true;
+    }
+
+    false
+}
+
 /// Parses `adb shell dumpsys notification --noredact` output into structured read-only notifications.
 pub fn parse_dumpsys_notifications(raw: &str) -> Vec<DeviceNotificationItem> {
     let mut results = Vec::new();
@@ -107,10 +135,9 @@ pub fn parse_dumpsys_notifications(raw: &str) -> Vec<DeviceNotificationItem> {
             let is_ongoing = *ongoing;
             *ongoing = false;
 
-            // Skip empty system noise or duplicate keys
+            // Skip empty system/OEM noise or duplicate keys
             if (!title.is_empty() || !text.is_empty())
-                && !pkg.starts_with("com.android.systemui")
-                && pkg != "android"
+                && !is_system_noise_notification(&pkg, is_ongoing)
                 && seen.insert(key.clone())
             {
                 out.push(DeviceNotificationItem {
@@ -277,6 +304,16 @@ mod tests {
     extras={
       android.title=String (Sistema)
       android.text=String (Depuración USB conectada)
+    }
+  NotificationRecord(0x2222 pkg=com.xiaomi.mi_connect_service user=UserHandle{0} id=2 key=0|com.xiaomi.mi_connect_service|2|null|1000: Notification(channel=bg))
+    extras={
+      android.title=String (Mi_connect_service)
+      android.text=String (Running)
+    }
+  NotificationRecord(0x3333 pkg=com.xiaomi.mirror user=UserHandle{0} id=3 key=0|com.xiaomi.mirror|3|null|1000: Notification(channel=bg))
+    extras={
+      android.title=String (Mirro)
+      android.text=String (Activo)
     }
   NotificationRecord(0x5678 pkg=com.whatsapp user=UserHandle{0} id=10 key=0|com.whatsapp|10|null|10234: Notification(channel=chats))
     mUpdateTimeMs=1735140000000
