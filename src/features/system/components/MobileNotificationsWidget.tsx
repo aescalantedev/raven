@@ -1,14 +1,12 @@
-import {
-  Bell,
-  CheckCheck,
-  RefreshCw,
-} from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Bell, CheckCheck, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   DeviceNotificationItem,
   DeviceNotificationsSnapshot,
 } from "../../../services/ipc/contracts";
 import { diagnosticsIpcService } from "../../../services/ipc/diagnosticsIpc.service";
+
+const NOTIFICATION_POLL_INTERVAL_MS = 12_000;
 
 interface MobileNotificationsWidgetProps {
   selectedSerial?: string | null;
@@ -30,34 +28,74 @@ export function MobileNotificationsWidget({
   selectedSerial,
   isDeviceAuthorized,
 }: MobileNotificationsWidgetProps) {
-  const [snapshot, setSnapshot] = useState<DeviceNotificationsSnapshot | null>(null);
+  const [snapshot, setSnapshot] = useState<DeviceNotificationsSnapshot | null>(
+    null,
+  );
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const inFlightRef = useRef<boolean>(false);
 
-  const fetchNotifications = useCallback(async () => {
-    if (!selectedSerial || !isDeviceAuthorized) {
-      setSnapshot(null);
-      setErrorMsg(null);
-      return;
-    }
-
-    setIsLoading(true);
-    setErrorMsg(null);
-    try {
-      const res = await diagnosticsIpcService.getDeviceNotifications(selectedSerial);
-      if (res.ok) {
-        setSnapshot(res.data);
-      } else {
-        setErrorMsg(res.error.message);
+  const fetchNotifications = useCallback(
+    async (silent = false) => {
+      if (!selectedSerial || !isDeviceAuthorized) {
+        setSnapshot(null);
+        setErrorMsg(null);
+        return;
       }
-    } finally {
-      setIsLoading(false);
-    }
-  }, [selectedSerial, isDeviceAuthorized]);
+
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
+      if (!silent) setIsLoading(true);
+      setErrorMsg(null);
+
+      try {
+        const res =
+          await diagnosticsIpcService.getDeviceNotifications(selectedSerial);
+        if (res.ok) {
+          setSnapshot(res.data);
+        } else {
+          setErrorMsg(res.error.message);
+        }
+      } finally {
+        inFlightRef.current = false;
+        if (!silent) setIsLoading(false);
+      }
+    },
+    [selectedSerial, isDeviceAuthorized],
+  );
 
   useEffect(() => {
-    void fetchNotifications();
+    void fetchNotifications(false);
   }, [fetchNotifications]);
+
+  // Smart polling: only runs while device is authorized, window is visible, and not in hybrid push mode
+  useEffect(() => {
+    if (!selectedSerial || !isDeviceAuthorized) return;
+    if (snapshot?.source === "companion_hybrid") return;
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void fetchNotifications(true);
+      }
+    }, NOTIFICATION_POLL_INTERVAL_MS);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void fetchNotifications(true);
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [
+    selectedSerial,
+    isDeviceAuthorized,
+    snapshot?.source,
+    fetchNotifications,
+  ]);
 
   const items: DeviceNotificationItem[] = snapshot?.items ?? [];
   const isHybrid = snapshot?.source === "companion_hybrid";
@@ -84,7 +122,7 @@ export function MobileNotificationsWidget({
             title={
               isHybrid
                 ? "Modo híbrido activo (app compañera)"
-                : "Lectura directa vía ADB; respuestas rápidas disponibles con app compañera"
+                : "Lectura automática vía ADB cada 12s; respuestas rápidas disponibles con app compañera"
             }
           >
             {isHybrid ? "Híbrido" : "Solo lectura · ADB"}
@@ -92,13 +130,15 @@ export function MobileNotificationsWidget({
 
           <button
             type="button"
-            onClick={() => void fetchNotifications()}
+            onClick={() => void fetchNotifications(false)}
             disabled={!isDeviceAuthorized || isLoading}
             aria-label="Actualizar notificaciones"
             title="Actualizar notificaciones"
             className="p-1.5 rounded-full text-m3-on-surface-variant hover:text-m3-on-surface hover:bg-m3-surface-container-high transition-colors cursor-pointer disabled:opacity-40"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-m3-primary" : ""}`} />
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-m3-primary" : ""}`}
+            />
           </button>
         </div>
       </div>
@@ -161,7 +201,7 @@ export function MobileNotificationsWidget({
         <span>
           {snapshot?.canReply
             ? "Respuestas rápidas habilitadas"
-            : "Respuestas rápidas se habilitarán con app compañera"}
+            : "Actualización automática (12s) · Respuestas futuras vía app compañera"}
         </span>
         <span className="font-mono opacity-75">dumpsys notification</span>
       </div>
